@@ -29,7 +29,13 @@ const api = async (p, m = 'GET', b) => {
   return d;
 };
 const logout = () => { tok = null; ADMIN = null; localStorage.removeItem('tok'); page = 'landing'; render() };
-const monthSel = () => `<select class="noprint" data-act="bulan" style="width:auto">${Array.from({ length: 12 }, (_, i) => { const n = new Date(), t = n.getFullYear() * 12 + n.getMonth() - i, v = Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); return `<option value="${v}" ${v === bulan ? 'selected' : ''}>${bl(v)}</option>` }).join('')}</select>`;
+const monthSel = () => {
+  const y = +bulan.slice(0, 4), m = bulan.slice(5, 7), cy = new Date().getFullYear();
+  const yrs = Array.from({ length: 6 }, (_, k) => cy - k); if (!yrs.includes(y)) yrs.push(y); yrs.sort((a, b) => b - a);
+  const mo = BLN.map((n, k) => { const v = String(k + 1).padStart(2, '0'); return `<option value="${v}" ${v === m ? 'selected' : ''}>${n}</option>` }).join('');
+  const yo = yrs.map(v => `<option value="${v}" ${v === y ? 'selected' : ''}>${v}</option>`).join('');
+  return `<span class="noprint" style="display:inline-flex;gap:8px"><select data-act="bln" style="width:auto">${mo}</select><select data-act="thn" style="width:auto">${yo}</select></span>`;
+};
 
 // ---- logika akuntansi sederhana ----
 const akun = (t) => t.jenis === 'Pemasukan' ? (t.kategori === 'Penjualan' ? 'Pendapatan penjualan' : 'Pendapatan ' + t.kategori.toLowerCase()) : (['Perlengkapan'].includes(t.kategori) ? 'Perlengkapan' : 'Beban ' + t.kategori.toLowerCase());
@@ -211,7 +217,9 @@ const ACT = {
 document.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (a && a.tagName !== 'SELECT') { e.preventDefault(); ACT[a.dataset.act]?.(a) } });
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.dataset.act === 'bulan') { bulan = t.value; render() }
+  if (t.dataset.act === 'bln') { bulan = bulan.slice(0, 4) + '-' + t.value; render() }
+  else if (t.dataset.act === 'thn') { bulan = t.value + '-' + bulan.slice(5, 7); render() }
+  else if (t.dataset.act === 'bulan') { bulan = t.value; render() }
   else if (t.name === 'nama_bank') $('#bankLain').hidden = t.value !== '__lain';
   else if (t.id === 'logoFile' && t.files[0]) { try { await api('/profile', 'PUT', { logo: await resizeImg(t.files[0]) }); render() } catch (err) { note(err.message, 1) } }
 });
