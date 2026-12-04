@@ -21,7 +21,7 @@ const resizeImg = file => new Promise((ok, no) => {
 });
 const SYARAT_VOUCHER = ['Simpan atau tunjukkan kode voucher ini.', 'Voucher dapat dilihat lagi di menu Poin Reward → Voucher Saya.']; // ubah sesuai ketentuan voucher Anda
 const tgl = d => d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
-let tok = localStorage.getItem('tok'), page = tok ? 'dashboard' : 'landing', bulan = new Date().toISOString().slice(0, 7), tab = 'laba', etab = 'edukasi';
+let tok = localStorage.getItem('tok'), page = tok ? 'dashboard' : 'landing', bulan = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0'), tab = 'laba', etab = 'edukasi';
 const api = async (p, m = 'GET', b) => {
   const r = await fetch('/api' + p, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: b ? JSON.stringify(b) : undefined });
   const d = await r.json().catch(() => null);
@@ -29,7 +29,7 @@ const api = async (p, m = 'GET', b) => {
   return d;
 };
 const logout = () => { tok = null; ADMIN = null; localStorage.removeItem('tok'); page = 'landing'; render() };
-const monthSel = () => `<select class="noprint" data-act="bulan" style="width:auto">${Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setMonth(d.getMonth() - i, 1); const v = d.toISOString().slice(0, 7); return `<option value="${v}" ${v === bulan ? 'selected' : ''}>${bl(v)}</option>` }).join('')}</select>`;
+const monthSel = () => `<select class="noprint" data-act="bulan" style="width:auto">${Array.from({ length: 12 }, (_, i) => { const n = new Date(), t = n.getFullYear() * 12 + n.getMonth() - i, v = Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); return `<option value="${v}" ${v === bulan ? 'selected' : ''}>${bl(v)}</option>` }).join('')}</select>`;
 
 // ---- logika akuntansi sederhana ----
 const akun = (t) => t.jenis === 'Pemasukan' ? (t.kategori === 'Penjualan' ? 'Pendapatan penjualan' : 'Pendapatan ' + t.kategori.toLowerCase()) : (['Perlengkapan'].includes(t.kategori) ? 'Perlengkapan' : 'Beban ' + t.kategori.toLowerCase());
@@ -78,7 +78,7 @@ const V = {
   },
 
   transaksi: async () => {
-    const trx = await api('/transactions?bulan=' + bulan), h = hitung(trx), today = new Date().toISOString().slice(0, 10);
+    const trx = await api('/transactions?bulan=' + bulan), h = hitung(trx), today = new Date().toLocaleDateString('sv-SE');
     return `<div style="display:flex;justify-content:space-between;align-items:center"><div><h1>Input Transaksi Manual</h1><p class="muted">Catat transaksi selama satu bulan. Jurnal umum dan laporan keuangan dibuat otomatis.</p></div>${monthSel()}</div><div id="msg"></div>
     <div class="two" style="grid-template-columns:1fr 2fr"><form class="card" data-form="trx"><h3>Tambah Transaksi</h3><label>Tanggal</label><input type="date" name="tanggal" value="${bulan === today.slice(0, 7) ? today : bulan + '-01'}" required>
       <label>Jenis</label><select name="jenis"><option>Pemasukan</option><option>Pengeluaran</option></select><label>Kategori</label><input name="kategori" list="kat" value="Penjualan" required><datalist id="kat"><option>Penjualan<option>Gaji<option>Perlengkapan<option>Listrik<option>Lainnya</datalist>
