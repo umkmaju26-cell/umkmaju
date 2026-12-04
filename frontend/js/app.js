@@ -29,7 +29,13 @@ const api = async (p, m = 'GET', b) => {
   return d;
 };
 const logout = () => { tok = null; ADMIN = null; localStorage.removeItem('tok'); page = 'landing'; render() };
-const monthSel = () => `<select class="noprint" data-act="bulan" style="width:auto">${Array.from({ length: 12 }, (_, i) => { const n = new Date(), t = n.getFullYear() * 12 + n.getMonth() - i, v = Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); return `<option value="${v}" ${v === bulan ? 'selected' : ''}>${bl(v)}</option>` }).join('')}</select>`;
+const monthSel = () => {
+  const y = +bulan.slice(0, 4), m = bulan.slice(5, 7), cy = new Date().getFullYear();
+  const yrs = Array.from({ length: 6 }, (_, k) => cy - k); if (!yrs.includes(y)) yrs.push(y); yrs.sort((a, b) => b - a);
+  const mo = BLN.map((n, k) => { const v = String(k + 1).padStart(2, '0'); return `<option value="${v}" ${v === m ? 'selected' : ''}>${n}</option>` }).join('');
+  const yo = yrs.map(v => `<option value="${v}" ${v === y ? 'selected' : ''}>${v}</option>`).join('');
+  return `<span class="noprint" style="display:inline-flex;gap:8px"><select data-act="bln" style="width:auto">${mo}</select><select data-act="thn" style="width:auto">${yo}</select></span>`;
+};
 
 // ---- logika akuntansi sederhana ----
 const akun = (t) => t.jenis === 'Pemasukan' ? (t.kategori === 'Penjualan' ? 'Pendapatan penjualan' : 'Pendapatan ' + t.kategori.toLowerCase()) : (['Perlengkapan'].includes(t.kategori) ? 'Perlengkapan' : 'Beban ' + t.kategori.toLowerCase());
@@ -151,7 +157,7 @@ const V = {
     <div class="grid3"><div class="card"><p class="muted">Saldo poin</p><div class="val">${pt.saldo}</div>setara ${rp(pt.saldo * 1000)}</div><div class="card"><p class="muted">Poin bulan terakhir</p><div class="val">${last ? pm[last.periode] ?? 0 : 0}</div>${last ? `Nilai ${last.nilai}${last.nilai < 45 ? ', di bawah Good' : ''}` : 'Belum ada nilai'}</div><div class="card"><p class="muted">Jika Outstanding 12 bulan</p><div class="val">1200</div>setara Rp1.200.000</div></div>
     <div class="two"><div class="card"><h3>Riwayat Poin</h3><table><tr><th>Bulan</th><th>Nilai</th><th>Kategori</th><th class="r">Poin</th></tr>${esg.map(e => `<tr><td>${bl(e.periode.slice(0, 7))}</td><td>${e.nilai}</td><td><span class="tag ${e.kategori}">${e.kategori}</span></td><td class="r">${pm[e.periode] ? '+' : ''}${pm[e.periode] ?? 0}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Belum ada riwayat.</td></tr>'}</table></div>
     <div><form class="card" data-form="redeem"><h3>Tukar Poin</h3><p class="muted">Saldo berkurang otomatis setiap penukaran.</p><label>Jumlah poin</label><input type="number" name="poin" min="1" max="${pt.saldo}" value="${Math.min(100, pt.saldo) || ''}" required><br><br><button class="btn" name="tipe" value="voucher">Tukar voucher belanja</button> <button class="btn out" name="tipe" value="tunai">Cairkan uang (akhir tahun)</button></form>
-    <div class="card"><h3>Aturan Poin</h3><table><tr><td>Good 45-64</td><td class="r"><b>50 poin</b></td></tr><tr><td>Excellent 65-84</td><td class="r"><b>75 poin</b></td></tr><tr><td>Outstanding 85-100</td><td class="r"><b>100 poin</b></td></tr><tr><td>Partial 25-44</td><td class="r"><b>0 poin</b></td></tr><tr><td>Poor 0-24</td><td class="r"><b>0 poin</b></td></tr></table></div></div></div>
+    <div class="card"><h3>Aturan Poin</h3><table><tr><td>Good 45-64</td><td class="r"><b>50 poin</b></td></tr><tr><td>Excellent 65-84</td><td class="r"><b>75 poin</b></td></tr><tr><td>Outstanding 85-100</td><td class="r"><b>100 poin</b></td></tr><tr><td>Partial 0-44</td><td class="r"><b>0 poin</b></td></tr></table></div></div></div>
     <div class="card"><h3>Voucher Saya</h3><table><tr><th>Voucher</th><th>Kode</th><th>Berlaku sampai</th><th class="r">Nilai</th><th></th></tr>${vc.map((v, i) => `<tr><td>${esc(v.merchant || 'Superindo')}</td><td><b>${esc(v.kode)}</b></td><td>${tgl(v.berlaku_sampai)}</td><td class="r">${rp(v.poin * 1000)}</td><td><button class="btn out sm" data-act="lihatv" data-i="${i}">Lihat</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Belum ada voucher. Tukar poin untuk mendapatkan voucher belanja.</td></tr>'}</table></div>`;
   },
 
@@ -172,7 +178,7 @@ const V = {
       <form class="card" data-form="profil"><h3>Pencairan poin</h3><p class="muted">Data rekening untuk pencairan poin menjadi uang di akhir tahun.</p>
         <label>Nama bank</label><select name="nama_bank" required><option value="">Pilih bank</option>${BANKS.map(x => `<option ${x === p.nama_bank ? 'selected' : ''}>${x}</option>`).join('')}<option value="__lain" ${lain ? 'selected' : ''}>Bank lain…</option></select>
         <div id="bankLain" ${lain ? '' : 'hidden'}><label>Nama bank lain</label><input name="bank_lain" value="${lain ? esc(p.nama_bank) : ''}" placeholder="Tulis nama bank"></div>
-        ${f('Nomor rekening', 'no_rekening', p.no_rekening, 'required inputmode="numeric" pattern="[0-9]{5,20}" title="Hanya angka, 5-20 digit"')}${f('Atas nama', 'atas_nama', p.atas_nama, 'required')}<button class="btn out">Simpan data rekening</button></form></div>
+        ${f('Nomor rekening', 'no_rekening', p.no_rekening, 'required inputmode="numeric" pattern="[0-9]{5,20}" title="Hanya angka, 5-20 digit"')}${f('Atas nama', 'atas_nama', p.atas_nama, 'required')}<br><button class="btn out">Simpan data rekening</button></form></div>
       <form class="card" data-form="profil"><h2>Data usaha</h2>${f('Nama usaha', 'nama_usaha', p.nama_usaha)}${f('Jenis usaha', 'jenis_usaha', p.jenis_usaha)}${f('Nomor telepon', 'telepon', p.telepon)}${f('Alamat usaha', 'alamat', p.alamat)}<br><button class="btn">Simpan perubahan</button></form></div>`;
   },
 };
@@ -211,7 +217,9 @@ const ACT = {
 document.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (a && a.tagName !== 'SELECT') { e.preventDefault(); ACT[a.dataset.act]?.(a) } });
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.dataset.act === 'bulan') { bulan = t.value; render() }
+  if (t.dataset.act === 'bln') { bulan = bulan.slice(0, 4) + '-' + t.value; render() }
+  else if (t.dataset.act === 'thn') { bulan = t.value + '-' + bulan.slice(5, 7); render() }
+  else if (t.dataset.act === 'bulan') { bulan = t.value; render() }
   else if (t.name === 'nama_bank') $('#bankLain').hidden = t.value !== '__lain';
   else if (t.id === 'logoFile' && t.files[0]) { try { await api('/profile', 'PUT', { logo: await resizeImg(t.files[0]) }); render() } catch (err) { note(err.message, 1) } }
 });
