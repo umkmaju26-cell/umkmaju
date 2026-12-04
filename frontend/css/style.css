@@ -35,3 +35,4 @@ td,th{padding:9px 6px;border-bottom:1px solid #ccc}.r{text-align:right}.ind{padd
 .video{background:#050a2a;border-radius:10px;height:120px;display:grid;place-items:center;color:#fff;font-size:32px}
 @media(max-width:800px){.grid3,.grid4,.two,.hero{grid-template-columns:1fr}main{padding:12px}}
 @media print{header,.noprint{display:none}}
+input+br+.btn{margin-top:16px}
