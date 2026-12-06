@@ -37,7 +37,7 @@ const R = {
     if (x.logo && (!/^data:image\/(jpeg|png|webp);base64,/.test(x.logo) || x.logo.length > 300000)) return bad('Format atau ukuran logo tidak valid');
     return sb('/rest/v1/profiles?id=not.is.null', { method: 'PATCH', token: t, prefer: 'return=representation', body: x });
   },
-  'GET /api/transactions': (b, t, q) => okBulan(q.bulan) ? sb(`/rest/v1/transactions?select=*&tanggal=gte.${q.bulan}-01&tanggal=lt.${nx(q.bulan)}-01&order=tanggal,id`, { token: t }) : bad('Bulan tidak valid'),
+  'GET /api/transactions': (b, t, q) => okBulan(q.bulan) ? sb(`/rest/v1/transactions?select=*&${q.kumulatif ? '' : `tanggal=gte.${q.bulan}-01&`}tanggal=lt.${nx(q.bulan)}-01&order=tanggal,id&limit=10000`, { token: t }) : bad('Bulan tidak valid'),
   'POST /api/transactions': (b, t) => {
     const x = pick(b, ['tanggal', 'jenis', 'kategori', 'keterangan', 'jumlah']);
     if (!x.tanggal || !x.kategori || !(Number(x.jumlah) > 0)) return bad('Lengkapi tanggal, kategori, dan jumlah');
