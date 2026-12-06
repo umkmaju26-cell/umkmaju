@@ -26,6 +26,12 @@ const poinData = async t => {
   return { history: h.data || [], saldo: sum(h.data) - sum(r.data) };
 };
 
+let AK = null, akT = 0;   // cache daftar akun (kode -> boleh diposting)
+const akunMap = async () => {
+  if (!AK || Date.now() - akT > 6e5) { const r = await sb('/rest/v1/akun?select=kode,posting'); if (r.status < 300 && Array.isArray(r.data)) { AK = Object.fromEntries(r.data.map(x => [x.kode, x.posting])); akT = Date.now() } }
+  return AK || {};
+};
+
 const PUBLIC = ['POST /api/register', 'POST /api/login', 'GET /api/articles'];
 const R = {
   'POST /api/register': b => sb('/auth/v1/signup', { method: 'POST', body: { email: b.email, password: b.password, data: { nama_usaha: b.nama_usaha } } }),
@@ -37,10 +43,15 @@ const R = {
     if (x.logo && (!/^data:image\/(jpeg|png|webp);base64,/.test(x.logo) || x.logo.length > 300000)) return bad('Format atau ukuran logo tidak valid');
     return sb('/rest/v1/profiles?id=not.is.null', { method: 'PATCH', token: t, prefer: 'return=representation', body: x });
   },
-  'GET /api/transactions': (b, t, q) => okBulan(q.bulan) ? sb(`/rest/v1/transactions?select=*&${q.kumulatif ? '' : `tanggal=gte.${q.bulan}-01&`}tanggal=lt.${nx(q.bulan)}-01&order=tanggal,id&limit=10000`, { token: t }) : bad('Bulan tidak valid'),
-  'POST /api/transactions': (b, t) => {
-    const x = pick(b, ['tanggal', 'jenis', 'kategori', 'keterangan', 'jumlah']);
-    if (!x.tanggal || !x.kategori || !(Number(x.jumlah) > 0)) return bad('Lengkapi tanggal, kategori, dan jumlah');
+  'GET /api/transactions': (b, t, q) => okBulan(q.bulan) ? sb(`/rest/v1/transactions?select=*&tanggal=gte.${q.bulan}-01&tanggal=lt.${nx(q.bulan)}-01&order=tanggal,id`, { token: t }) : bad('Bulan tidak valid'),
+  'GET /api/akun': () => sb('/rest/v1/akun?select=*&order=urut'),
+  'GET /api/ringkasan': (b, t, q) => okBulan(q.bulan) ? rpc('ringkas_akun', { p_bulan: q.bulan + '-01' }, t) : bad('Bulan tidak valid'),
+  'POST /api/transactions': async (b, t) => {
+    const x = pick(b, ['tanggal', 'tipe', 'akun_debit', 'akun_kredit', 'keterangan', 'jumlah']), ak = await akunMap();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.tanggal || '') || !(Number(x.jumlah) > 0)) return bad('Lengkapi tanggal dan jumlah');
+    if (!ak[x.akun_debit] || !ak[x.akun_kredit]) return bad('Pilih akun debit dan kredit yang valid');
+    if (x.akun_debit === x.akun_kredit) return bad('Akun debit dan kredit tidak boleh sama');
+    x.jumlah = Number(x.jumlah); x.keterangan = String(x.keterangan || '').slice(0, 200) || null; x.tipe = String(x.tipe || '').slice(0, 30) || null;
     return sb('/rest/v1/transactions', { method: 'POST', token: t, body: x, prefer: 'return=representation' });
   },
   'DELETE /api/transactions': (b, t, q) => /^\d+$/.test(q.id) ? sb('/rest/v1/transactions?id=eq.' + q.id, { method: 'DELETE', token: t }) : bad('ID tidak valid'),
