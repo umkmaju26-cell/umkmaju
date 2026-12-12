@@ -10,6 +10,12 @@ const KAT = n => n >= 85 ? 'Outstanding' : n >= 65 ? 'Excellent' : n >= 45 ? 'Go
 const bl = ym => BLN[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
 
 let VC = [], ADMIN = null, AU = null, AUN = '';
+// tautan reset dari email berbentuk .../#access_token=...&type=recovery
+const HASH = new URLSearchParams(location.hash.slice(1));
+let RTOK = HASH.get('type') === 'recovery' ? HASH.get('access_token') : null, PESAN = '';
+if (HASH.get('error')) PESAN = 'Tautan reset tidak valid atau sudah kedaluwarsa. Klik "Lupa kata sandi?" untuk meminta tautan baru.';
+if (RTOK || PESAN) history.replaceState(null, '', location.pathname);   // hapus token dari address bar
+addEventListener('hashchange', () => { if (/type=recovery|error=/.test(location.hash)) location.reload() });
 const BANKS = ['BCA', 'BRI', 'BNI', 'Mandiri', 'BSI (Bank Syariah Indonesia)', 'CIMB Niaga', 'Permata', 'Danamon', 'BTN', 'OCBC', 'Maybank', 'Panin', 'BTPN / Jenius', 'SeaBank', 'Bank Jago', 'Neo Commerce (BNC)', 'Allo Bank', 'Bank DKI', 'BJB', 'Bank Jateng', 'Bank Jatim', 'Bank Mega'];
 const resizeImg = file => new Promise((ok, no) => {
   if (!file.type.startsWith('image/') || file.size > 10e6) return no(new Error('Pilih file gambar (maksimal 10 MB)'));
@@ -79,11 +85,18 @@ const ringkasTrx = (trx, A) => { let pen = 0, beb = 0;
 
 // ---- tampilan ----
 async function render() {
+  if (RTOK) {
+    $('#top').innerHTML = '<b class="logo">UMKMAJU</b>';
+    $('#app').innerHTML = `<div class="auth" style="max-width:420px"><h1>Buat kata sandi baru</h1><div id="msg"></div><form class="card" data-form="sandi"><label>Kata sandi baru</label><input name="password" type="password" minlength="8" autocomplete="new-password" required><label>Ulangi kata sandi baru</label><input name="ulang" type="password" minlength="8" autocomplete="new-password" required><br><br><button class="btn" style="width:100%">Simpan kata sandi</button><br><br><button type="button" class="btn out" style="width:100%" data-act="batalSandi">Batal</button></form></div>`;
+    return;
+  }
+  if (PESAN) page = 'auth';
   if (tok && ADMIN === null) { try { ADMIN = (await api('/me')).admin } catch { ADMIN = false } }
   $('#top').innerHTML = '<b class="logo">UMKMAJU</b>' + (tok ? (ADMIN ? [...PAGES, ['admin', 'Admin']] : PAGES).map(([k, t]) => `<button class="nav ${k === page ? 'on' : ''}" data-act="go" data-p="${k}">${t}</button>`).join('') + '<span class="sp"></span><button class="btn out" data-act="logout">Keluar</button>'
     : '<span class="sp"></span><button class="btn out" data-act="go" data-p="auth">Masuk</button><button class="btn" data-act="go" data-p="auth">Daftar</button>');
   $('#app').innerHTML = '<p class="muted">Memuat…</p>';
   try { $('#app').innerHTML = await V[tok ? page : (page === 'auth' ? 'auth' : 'landing')]() } catch (e) { $('#app').innerHTML = `<div class="alert">${esc(e.message)}</div>` }
+  if (PESAN && $('#msg')) { note(PESAN, 1); PESAN = '' }
 }
 const chart = esg => `<div class="bars">${esg.slice(-6).map(e => `<div class="bar"><b>${e.nilai}</b><i class="${e.nilai < 45 ? 'low' : ''}" style="height:${e.nilai * 1.6}px"></i><span>${SHORT[+e.periode.slice(5, 7) - 1]}</span></div>`).join('')}</div>`;
 const news = a => a.map(x => `<p><span class="tag">${esc(x.jenis)}</span><br><b>${esc(x.judul)}</b><br><small class="muted">${esc(x.tanggal)} · ${esc(x.ringkasan)}</small></p>`).join('');
@@ -324,7 +337,13 @@ const ACT = {
   lihatv: a => showVoucher(VC[+a.dataset.i]),
   salin: async a => { try { await navigator.clipboard.writeText(a.dataset.k); a.textContent = 'Kode tersalin ✓' } catch { a.textContent = a.dataset.k } },
   go: a => { page = a.dataset.p; render() }, logout, tab: a => { tab = a.dataset.t; render() }, etab: a => { etab = a.dataset.t; render() },
-  print: () => print(), lupa: () => note('Fitur atur ulang kata sandi belum tersedia.', 1),
+  print: () => print(),
+  lupa: async () => {
+    const email = $('[data-form="login"] input[name="email"]');
+    if (!email.value || !email.checkValidity()) { email.focus(); return note('Isi email Anda di kolom Masuk, lalu klik "Lupa kata sandi?" lagi.', 1) }
+    try { await api('/lupa', 'POST', { email: email.value, redirect: location.origin + '/' }); note('Jika email terdaftar, tautan reset sudah dikirim. Periksa kotak masuk dan folder spam.') } catch (e) { note(e.message, 1) }
+  },
+  batalSandi: () => { RTOK = null; page = 'auth'; render() },
   video: a => { const m = $('#modal'), url = a.dataset.v ? 'https://www.youtube.com/embed/' + a.dataset.v : VIDEO_TUTORIAL; m.hidden = false; m.innerHTML = `<div>${url ? `<iframe src="${esc(url)}" style="width:100%;height:340px;border:0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : '<div class="video">▶</div><p class="muted">Video belum tersedia.</p>'}<br><button class="btn" data-act="tutup">Tutup</button></div>` },
   tutup: () => { const m = $('#modal'); m.hidden = true; m.innerHTML = '' },
   del: async a => { await api('/transactions?id=' + a.dataset.id, 'DELETE'); render() },
@@ -350,6 +369,12 @@ document.addEventListener('submit', async e => {
       const r = await api('/' + f, 'POST', d), t = r.access_token || (f === 'register' && r.session?.access_token);
       if (!t) return note('Akun dibuat. Periksa email Anda untuk konfirmasi, lalu masuk.');
       tok = t; ADMIN = null; localStorage.setItem('tok', t); page = 'dashboard'; render();
+    } else if (f === 'sandi') {
+      if (d.password !== d.ulang) return note('Kedua kata sandi tidak sama.', 1);
+      const r = await fetch('/api/sandi', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + RTOK }, body: JSON.stringify({ password: d.password }) });
+      const x = await r.json().catch(() => null);
+      if (!r.ok) return note(x?.msg || x?.message || x?.error_description || 'Gagal menyimpan kata sandi', 1);
+      RTOK = null; tok = null; ADMIN = null; localStorage.removeItem('tok'); page = 'auth'; await render(); note('Kata sandi diperbarui. Silakan masuk.');
     } else if (f === 'trx') { await api('/transactions', 'POST', d); render() }
     else if (f === 'redeem') { const r = await api('/redeem', 'POST', { poin: d.poin, tipe }); await render(); if (tipe === 'voucher' && r?.[0]) showVoucher(r[0]); else note('Permintaan pencairan uang berhasil dicatat.') }
     else if (f === 'swa') {

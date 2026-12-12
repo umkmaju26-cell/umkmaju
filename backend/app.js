@@ -33,10 +33,19 @@ const akunMap = async () => {
   return AK || {};
 };
 
-const PUBLIC = ['POST /api/register', 'POST /api/login', 'GET /api/articles'];
+const PUBLIC = ['POST /api/register', 'POST /api/login', 'POST /api/lupa', 'GET /api/articles'];
 const R = {
   'POST /api/register': b => sb('/auth/v1/signup', { method: 'POST', body: { email: b.email, password: b.password, data: { nama_usaha: b.nama_usaha } } }),
   'POST /api/login': b => sb('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: b.email, password: b.password } }),
+  'POST /api/lupa': async b => {
+    if (!/^\S+@\S+\.\S+$/.test(b.email || '')) return bad('Isi email yang valid');
+    const tujuan = /^https?:\/\/[^\s?#]+$/.test(b.redirect || '') ? '?redirect_to=' + encodeURIComponent(b.redirect) : '';   // Supabase hanya menerima alamat yang didaftarkan di Redirect URLs
+    return done(await sb('/auth/v1/recover' + tujuan, { method: 'POST', body: { email: b.email } }));
+  },
+  'PUT /api/sandi': async (b, t) => {
+    if (String(b.password || '').length < 8) return bad('Kata sandi minimal 8 karakter');
+    return done(await sb('/auth/v1/user', { method: 'PUT', token: t, body: { password: b.password } }));
+  },
   'GET /api/profile': async (b, t) => { const r = await sb('/rest/v1/profiles?select=*', { token: t }); return { status: r.status, data: r.data?.[0] || {} } },
   'PUT /api/profile': (b, t) => {
     const x = pick(b, ['nama_usaha', 'jenis_usaha', 'telepon', 'alamat', 'nama_bank', 'atas_nama', 'no_rekening', 'logo']);
