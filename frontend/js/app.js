@@ -246,12 +246,13 @@ const V = {
     return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h1>Penilaian ESG</h1><p class="muted">Isi penilaian mandiri (self assessment) untuk ${bl(bulan)} dan unggah buktinya. Nilai diberikan oleh admin.</p></div>${monthSel()}</div><div id="msg"></div>
     <div class="grid3"><div class="card"><p class="muted">Indikator terisi</p><div class="val">${rows.length}/${ind.length}</div></div><div class="card"><p class="muted">Sudah dinilai admin</p><div class="val">${dn.length}/${ind.length}</div></div>
     <div class="card"><p class="muted">Total nilai indikator</p><div class="val">${tot}/${max}</div>${dn.length === ind.length ? `<span class="tag ${KAT(esg)}">Nilai ESG ${esg}/100 · ${KAT(esg)}</span>` : '<small class="muted">Nilai ESG terbit setelah semua indikator dinilai.</small>'}</div></div>
-    ${ind.map(i => { const r = m[i.kode], lock = r && r.nilai != null;
+    <form data-form="swaSemua">${ind.map(i => { const r = m[i.kode], lock = r && r.nilai != null;
       return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h3>${i.kode} · ${esc(i.nama)} <span class="tag">${i.aspek}</span></h3>${!r ? '<span class="tag out">Belum diisi</span>' : lock ? `<span class="tag">Nilai ${r.nilai}/5</span>` : '<span class="tag">Menunggu penilaian</span>'}</div>
       <p class="muted">Bukti yang diunggah: ${esc(i.bukti)}</p>${r?.bukti_nama ? `<p>Bukti terkirim: <a href="#" data-act="lihatb" data-id="${r.id}">${esc(r.bukti_nama)}</a></p>` : ''}${r?.catatan_admin ? `<p><b>Catatan admin:</b> ${esc(r.catatan_admin)}</p>` : ''}
-      ${lock ? '<p class="muted">Sudah dinilai admin dan tidak dapat diubah.</p>' : i.kode === 'G1' ? `<form data-form="swa" data-k="G1"><p class="muted">Diisi otomatis dari data transaksi: ${trx.length} transaksi tercatat bulan ini.</p><button class="btn">${r ? 'Perbarui' : 'Kirim'}</button></form>`
-      : `<form data-form="swa" data-k="${i.kode}"><div class="two"><div><label>Penilaian mandiri</label><select name="swa"><option value="Sudah" ${r?.swa === 'Sudah' ? 'selected' : ''}>Sudah memenuhi</option><option value="Sebagian" ${r?.swa === 'Sebagian' ? 'selected' : ''}>Sebagian memenuhi</option><option value="Belum" ${r?.swa === 'Belum' ? 'selected' : ''}>Belum memenuhi</option></select></div><div><label>Keterangan</label><input name="keterangan" value="${esc(r?.keterangan)}" placeholder="Penjelasan singkat"></div></div>
-      <label>Unggah bukti (foto atau PDF maks. 1 MB)</label><input type="file" name="berkas" accept="image/*,application/pdf"><br><br><button class="btn">${r ? 'Perbarui' : 'Kirim'}</button></form>`}</div>`; }).join('')}`;
+      ${lock ? '<p class="muted">Sudah dinilai admin dan tidak dapat diubah.</p>' : i.kode === 'G1' ? `<div><p class="muted">Diisi otomatis dari data transaksi: ${trx.length} transaksi tercatat bulan ini.</p><input type="hidden" data-k="G1" data-f="auto" value="1" data-o="${r ? 1 : ''}"></div>`
+      : `<div><div class="two"><div><label>Penilaian mandiri</label><select data-k="${i.kode}" data-f="swa" data-o="${esc(r?.swa ?? '')}">${r ? '' : '<option value="" selected>Pilih penilaian…</option>'}<option value="Sudah" ${r?.swa === 'Sudah' ? 'selected' : ''}>Sudah memenuhi</option><option value="Sebagian" ${r?.swa === 'Sebagian' ? 'selected' : ''}>Sebagian memenuhi</option><option value="Belum" ${r?.swa === 'Belum' ? 'selected' : ''}>Belum memenuhi</option></select></div><div><label>Keterangan</label><input data-k="${i.kode}" data-f="keterangan" data-o="${esc(r?.keterangan ?? '')}" value="${esc(r?.keterangan)}" placeholder="Penjelasan singkat"></div></div>
+      <label>Unggah bukti (foto atau PDF maks. 1 MB)</label><input type="file" data-k="${i.kode}" data-f="berkas" accept="image/*,application/pdf"></div>`}</div>`; }).join('')}
+    ${ind.some(i => !(m[i.kode] && m[i.kode].nilai != null)) ? '<div style="position:sticky;bottom:0;padding:12px 0;background:#fff;border-top:1px solid #ddd;text-align:right;z-index:5"><small class="muted" style="margin-right:12px">Hanya indikator yang Anda pilih atau ubah yang dikirim.</small><button class="btn">Simpan semua penilaian</button></div>' : ''}</form>`;
   },
 
   admin: async () => {
@@ -395,10 +396,21 @@ document.addEventListener('submit', async e => {
       ACT.tutup(); await render(); note('Setoran dicatat.');
     } else if (f === 'trx') { d.jumlah = String(d.jumlah || '').replace(/\./g, ''); if (!(+d.jumlah > 0)) return note('Isi jumlah dengan angka lebih dari 0.', 1); await api('/transactions', 'POST', d); render() }
     else if (f === 'redeem') { const r = await api('/redeem', 'POST', { poin: d.poin, tipe }); await render(); if (tipe === 'voucher' && r?.[0]) showVoucher(r[0]); else note('Permintaan pencairan uang berhasil dicatat.') }
-    else if (f === 'swa') {
-      const x = { bulan, kode: e.target.dataset.k, swa: d.swa, keterangan: d.keterangan };
-      if (d.berkas && d.berkas.size) { x.bukti_data = await bukti(d.berkas); x.bukti_nama = d.berkas.name }
-      await api('/penilaian', 'POST', x); await render(); note('Penilaian terkirim, menunggu dinilai admin.');
+    else if (f === 'swaSemua') {
+      const btn = e.submitter; if (btn) btn.disabled = true;   // cegah klik ganda
+      const G = {}; e.target.querySelectorAll('[data-k]').forEach(el => { const g = G[el.dataset.k] ||= {}, k = el.dataset.f;
+        if (k === 'berkas') { if (el.files[0]) { g.berkas = el.files[0]; g.changed = true } }
+        else { g[k] = el.value; if (el.value !== el.dataset.o) g.changed = true } });
+      // indikator baru wajib dipilih dulu; indikator lama dikirim hanya jika diubah
+      const kodes = Object.keys(G).filter(k => G[k].changed && (G[k].auto !== undefined || G[k].swa || G[k].berkas));
+      if (!kodes.length) { if (btn) btn.disabled = false; return note('Belum ada penilaian yang dipilih atau diubah.') }
+      const hasil = await Promise.allSettled(kodes.map(async kode => { const g = G[kode], x = { bulan, kode, swa: g.swa, keterangan: g.keterangan };
+        if (g.berkas && g.berkas.size) { x.bukti_data = await bukti(g.berkas); x.bukti_nama = g.berkas.name }
+        return api('/penilaian', 'POST', x) }));
+      const gagal = hasil.map((h, i) => h.status === 'rejected' ? kodes[i] + ': ' + (h.reason?.message || 'terjadi kesalahan') : null).filter(Boolean);
+      await render();
+      if (gagal.length) note(`${kodes.length - gagal.length} penilaian terkirim, ${gagal.length} gagal (${gagal.join('; ')}). Silakan coba lagi.`, 1);
+      else note(`${kodes.length} penilaian berhasil dikirim, menunggu dinilai admin.`);
     }
     else if (f === 'pajak') { await api('/pajak', 'PUT', d); await render(); note('Pengaturan pajak tersimpan.') }
     else if (f === 'nilaiSemua') {
