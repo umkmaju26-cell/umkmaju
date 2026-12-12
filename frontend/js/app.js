@@ -321,12 +321,13 @@ const bukti = file => new Promise((ok, no) => {
   img.onerror = () => no(new Error('Gambar tidak dapat dibaca (gunakan JPG/PNG/WebP)')); img.src = u;
 });
 const ACT = {
-  setor: async a => {
-    const masa = a.dataset.masa, j = +a.dataset.j;
-    const tanggal = prompt(`Catat setoran ${rp(j)} untuk ${bl(masa)}. Isi hanya jika sudah dibayar.\nTanggal bayar (TTTT-BB-HH):`, new Date().toLocaleDateString('sv-SE'));
-    if (!tanggal) return;
-    const bank = confirm('Dibayar dari rekening bank usaha?\nOK = Bank, Batal = Kas tunai');
-    try { await api('/transactions', 'POST', { tanggal, tipe: 'pajak', akun_debit: '8101', akun_kredit: bank ? '1102' : '1101', keterangan: 'PPh Final UMKM masa ' + masa, jumlah: j }); await render(); note('Setoran dicatat.') } catch (e) { note(e.message, 1) }
+  setor: a => {
+    const masa = a.dataset.masa, j = +a.dataset.j, m = $('#modal'); m.hidden = false;
+    m.innerHTML = `<div role="dialog" aria-label="Catat setoran pajak" style="width:min(420px,92vw)"><form data-form="setor" data-masa="${esc(masa)}" data-j="${j}">
+      <h2>Catat setoran pajak</h2><p class="muted">PPh Final masa ${bl(masa)}. Isi hanya jika pajaknya sudah dibayar.</p><div class="val">${rp(j)}</div>
+      <label>Tanggal bayar</label><input type="date" name="tanggal" value="${new Date().toLocaleDateString('sv-SE')}" required>
+      <label>Dibayar dari</label><select name="akun"><option value="1102">Rekening bank usaha</option><option value="1101">Kas tunai</option></select>
+      <div id="msgSetor"></div><br><button class="btn" style="width:100%">Sudah disetor</button><br><br><button type="button" class="btn out" style="width:100%" data-act="tutup">Batal</button></form></div>`;
   },
   nilaiu: a => { AU = a.dataset.id; AUN = a.dataset.n; render() }, kembali: () => { AU = null; render() },
   lihatb: async a => { try { const b = await api('/bukti?id=' + a.dataset.id);
@@ -375,6 +376,12 @@ document.addEventListener('submit', async e => {
       const x = await r.json().catch(() => null);
       if (!r.ok) return note(x?.msg || x?.message || x?.error_description || 'Gagal menyimpan kata sandi', 1);
       RTOK = null; tok = null; ADMIN = null; localStorage.removeItem('tok'); page = 'auth'; await render(); note('Kata sandi diperbarui. Silakan masuk.');
+    } else if (f === 'setor') {
+      const el = e.target, btn = e.submitter; btn.disabled = true;   // cegah tercatat dua kali
+      try {
+        await api('/transactions', 'POST', { tanggal: d.tanggal, tipe: 'pajak', akun_debit: '8101', akun_kredit: d.akun, keterangan: 'PPh Final UMKM masa ' + el.dataset.masa, jumlah: +el.dataset.j });
+      } catch (err) { btn.disabled = false; $('#msgSetor').innerHTML = `<div class="alert">${esc(err.message)}</div>`; return }
+      ACT.tutup(); await render(); note('Setoran dicatat.');
     } else if (f === 'trx') { await api('/transactions', 'POST', d); render() }
     else if (f === 'redeem') { const r = await api('/redeem', 'POST', { poin: d.poin, tipe }); await render(); if (tipe === 'voucher' && r?.[0]) showVoucher(r[0]); else note('Permintaan pencairan uang berhasil dicatat.') }
     else if (f === 'swa') {
