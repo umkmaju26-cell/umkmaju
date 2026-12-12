@@ -36,4 +36,4 @@ td,th{padding:9px 6px;border-bottom:1px solid #ccc}.r{text-align:right}.ind{padd
 h4{margin:16px 0 4px}.card table+table,.card h4+table{margin-bottom:8px}
 @media(max-width:800px){.grid3,.grid4,.two,.hero{grid-template-columns:1fr}main{padding:12px}}
 @media print{header,.noprint{display:none}}
-form[data-form="profil"] .btn{margin-top:24px}
+form[data-form="profil"] .btn{margin-top:16px}
