@@ -105,15 +105,8 @@ const R = {
     return { status: 200, data: hitungPajak({ tahun, trx, akunOmzet: ak.data.filter(a => a.pos === 'pendapatan').map(a => a.kode), atur: p.data?.[0]?.pajak || {} }) };
   },
   'PUT /api/pajak': async (b, t) => {
-    if (!/^20\d{2}$/.test(String(b.tahun))) return bad('Tahun tidak valid');
     if (!BENTUK.includes(b.bentuk)) return bad('Pilih bentuk usaha');
-    const angka = v => Math.max(0, Math.floor(Number(v) || 0));
-    const p = await sb('/rest/v1/profiles?select=pajak', { token: t });
-    if (p.status >= 300) return p;
-    const lama = p.data?.[0]?.pajak || {};
-    const pajak = { bentuk: b.bentuk, bebas: !!b.bebas, daftar: angka(b.daftar), sampai: angka(b.sampai),
-      tahun: { ...lama.tahun, [b.tahun]: { awal: angka(b.awal), lalu: angka(b.lalu) } } };
-    return done(await sb('/rest/v1/profiles?id=not.is.null', { method: 'PATCH', token: t, body: { pajak } }));
+    return done(await sb('/rest/v1/profiles?id=not.is.null', { method: 'PATCH', token: t, body: { pajak: { bentuk: b.bentuk } } }));
   },
   'GET /api/points': async (b, t) => ({ status: 200, data: await poinData(t) }),
   'POST /api/redeem': async (b, t) => {

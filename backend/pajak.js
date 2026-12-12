@@ -12,7 +12,7 @@ const jatuhTempo = (tahun, bln) => {
 
 // trx: transaksi tahun-1 s.d. tahun+1; akunOmzet: daftar kode akun pendapatan usaha
 function hitungPajak({ tahun, trx, akunOmzet, atur = {} }) {
-  const th = atur.tahun?.[tahun] || {}, bentuk = BENTUK.includes(atur.bentuk) ? atur.bentuk : '';
+  const bentuk = BENTUK.includes(atur.bentuk) ? atur.bentuk : '';
   const omzet = {}, setor = {};
   for (const t of trx) {
     const m = t.tanggal.slice(0, 7), j = Number(t.jumlah);
@@ -22,16 +22,13 @@ function hitungPajak({ tahun, trx, akunOmzet, atur = {} }) {
     if (s) setor[s[1]] = (setor[s[1]] || 0) + j;
   }
   const total = y => Object.entries(omzet).filter(([m]) => m.startsWith(y + '-')).reduce((x, [, v]) => x + v, 0);
-  const lalu = Math.max(Number(th.lalu) || 0, total(tahun - 1)), awal = Number(th.awal) || 0;
+  const lalu = total(tahun - 1);   // omzet tahun lalu diambil otomatis dari transaksi
 
   let alasan = '';
   if (!bentuk) alasan = 'Pilih bentuk usaha terlebih dahulu.';
-  else if (atur.bebas) alasan = 'Penghasilan jasa pekerjaan bebas (dan PT perorangan milik tenaga ahli sejenis) tidak boleh memakai tarif final 0,5%.';
   else if (lalu > BATAS) alasan = `Omzet tahun ${tahun - 1} melebihi Rp4,8 miliar, sehingga tahun ${tahun} memakai tarif umum PPh.`;
-  else if (bentuk === 'koperasi' && !(tahun >= atur.daftar && tahun < atur.daftar + 4)) alasan = 'Koperasi hanya dapat memakai tarif final 4 tahun pajak sejak terdaftar. Periksa tahun terdaftar.';
-  else if (bentuk === 'badan_lama' && !(tahun <= atur.sampai)) alasan = 'Masa peralihan untuk CV, firma, PT, atau BUMDes sudah berakhir atau tahun berakhirnya belum diisi.';
 
-  let kumulatif = awal;
+  let kumulatif = 0;
   const bulan = Array.from({ length: 12 }, (_, i) => {
     const masa = tahun + '-' + dua(i + 1), o = Math.max(0, omzet[masa] || 0), sebelum = kumulatif;
     kumulatif += o;
@@ -40,6 +37,6 @@ function hitungPajak({ tahun, trx, akunOmzet, atur = {} }) {
     const pajak = alasan ? 0 : Math.floor(kena * TARIF_PERMIL / 1000);
     return { masa, omzet: o, kena: alasan ? 0 : kena, pajak, disetor: setor[masa] || 0, jatuhTempo: jatuhTempo(tahun, i + 1) };
   });
-  return { tahun, berhak: !alasan, alasan, omzetTahun: kumulatif, bulan, atur: { bentuk, bebas: !!atur.bebas, daftar: atur.daftar || '', sampai: atur.sampai || '', awal, lalu: Number(th.lalu) || 0 } };
+  return { tahun, berhak: !alasan, alasan, omzetTahun: kumulatif, omzetLalu: lalu, bulan, atur: { bentuk } };
 }
 module.exports = { hitungPajak, BENTUK };

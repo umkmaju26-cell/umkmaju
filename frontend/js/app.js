@@ -218,22 +218,17 @@ const V = {
     const num = (n, l, v) => `<label>${l}</label><input type="number" name="${n}" min="0" step="1" value="${v || ''}">`;
     return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h1>Pajak UMKM</h1><p class="muted">PPh Final 0,5% dari omzet (PP 55/2022 jo. PP 20/2026), dihitung dari akun pendapatan usaha.</p></div>
       <div class="noprint"><select data-act="thn" style="width:auto">${thn.map(t => `<option ${t === y ? 'selected' : ''}>${t}</option>`).join('')}</select> <button class="btn out" data-act="print">Unduh PDF</button></div></div><div id="msg"></div>
+    <div class="card noprint"><label style="margin-top:0">Bentuk usaha (wajib pajak)</label><select data-act="bentuk" style="max-width:460px"><option value="">Pilih bentuk usaha</option>${opt.map(([v, t]) => `<option value="${v}" ${a.bentuk === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <p class="muted"><small>Cukup pilih bentuk usaha, pajak terhitung otomatis dari transaksi pada akun pendapatan usaha. Perhitungan mengasumsikan usaha bukan jasa pekerjaan bebas (dokter, konsultan, notaris, dan sejenisnya), masa pemanfaatan tarif final untuk PT, CV, firma, atau koperasi belum berakhir, dan omzet yang dipakai hanya yang tercatat di UMKMAJU.</small></p></div>
     ${d.berhak ? '' : `<div class="alert">${esc(d.alasan)}</div>`}
     ${y < 2026 ? '<div class="alert">Perhitungan memakai aturan yang berlaku sekarang. Untuk tahun sebelum 2026, periksa ketentuan yang berlaku saat itu.</div>' : ''}
-    <div class="grid3"><div class="card"><p class="muted">Omzet ${y}</p><div class="val">${rp(d.omzetTahun)}</div><small class="muted">Batas Rp4,8 miliar${d.omzetTahun > 4.8e9 ? '. Terlampaui: tahun depan memakai tarif umum.' : ''}</small></div>
+    <div class="grid3"><div class="card"><p class="muted">Omzet ${y}</p><div class="val">${rp(d.omzetTahun)}</div><small class="muted">Omzet ${y - 1}: ${rp(d.omzetLalu)}. Batas Rp4,8 miliar${d.omzetTahun > 4.8e9 ? '. Terlampaui: tahun depan memakai tarif umum.' : ''}</small></div>
       <div class="card"><p class="muted">PPh final terutang</p><div class="val">${rp(terutang)}</div>${a.bentuk === 'op' ? `<small class="muted">Sisa omzet bebas pajak: ${rp(Math.max(0, 5e8 - d.omzetTahun))}</small>` : ''}</div>
       <div class="card"><p class="muted">Belum disetor</p><div class="val">${rp(kurang)}</div><small class="muted">Termasuk bulan berjalan</small></div></div>
     <div class="card" style="overflow-x:auto"><table><tr><th>Masa</th><th class="r">Omzet</th><th class="r">Kena pajak</th><th class="r">PPh 0,5%</th><th>Jatuh tempo</th><th>Status</th></tr>
       ${rows.map(m => `<tr><td>${bl(m.masa)}</td><td class="r">${rp(m.omzet)}</td><td class="r">${rp(m.kena)}</td><td class="r"><b>${rp(m.pajak)}</b></td><td>${tgl(m.jatuhTempo)}</td><td>${status(m)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Belum ada masa pajak.</td></tr>'}</table></div>
-    <div class="two noprint"><form class="card" data-form="pajak"><h3>Pengaturan pajak ${y}</h3><input type="hidden" name="tahun" value="${y}">
-      <label>Bentuk usaha (wajib pajak)</label><select name="bentuk" required><option value="">Pilih bentuk usaha</option>${opt.map(([v, t]) => `<option value="${v}" ${a.bentuk === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <label><input type="checkbox" name="bebas" style="width:auto" ${a.bebas ? 'checked' : ''}> Usaha saya jasa pekerjaan bebas (dokter, konsultan, notaris, kreator konten, dan sejenisnya)</label>
-      ${num('awal', `Omzet ${y} yang belum dicatat di UMKMAJU (Rp)`, a.awal)}
-      ${num('lalu', `Total omzet ${y - 1} (Rp), termasuk pasangan, anak belum dewasa, dan PT perorangan milik keluarga`, a.lalu)}
-      ${num('daftar', 'Khusus koperasi: tahun terdaftar sebagai wajib pajak', a.daftar)}
-      ${num('sampai', 'Khusus CV/Firma/PT/BUMDes: tahun terakhir fasilitas 0,5%', a.sampai)}<br><br><button class="btn">Simpan pengaturan</button></form>
-    <div class="card"><h3>Cara setor</h3><ol><li>Masuk ke Coretax, pilih Pembayaran → Layanan Mandiri Kode Billing.</li><li>Pilih KAP-KJS <b>411128-420</b>, masa dan tahun pajak, lalu isi jumlahnya.</li><li>Bayar sebelum kode billing kedaluwarsa, paling lambat tanggal 15 bulan berikutnya.</li><li>Setelah membayar, klik <b>Catat setoran</b> agar masuk ke pembukuan. Jika mencatat lewat menu Transaksi, tulis keterangan "PPh Final UMKM masa ${y}-01" (sesuaikan bulannya).</li></ol>
-      <p class="muted"><small>Ini estimasi, bukan konsultasi pajak. Belum memperhitungkan PPh yang sudah dipotong pembeli, PPN, hari libur nasional, atau penghasilan yang dikenai pajak tersendiri. Pastikan ke KPP atau konsultan pajak.</small></p></div></div>`;
+    <div class="card noprint"><h3>Cara setor</h3><ol><li>Masuk ke Coretax, pilih Pembayaran → Layanan Mandiri Kode Billing.</li><li>Pilih KAP-KJS <b>411128-420</b>, masa dan tahun pajak, lalu isi jumlahnya.</li><li>Bayar sebelum kode billing kedaluwarsa, paling lambat tanggal 15 bulan berikutnya.</li><li>Setelah membayar, klik <b>Catat setoran</b> agar masuk ke pembukuan. Jika mencatat lewat menu Transaksi, tulis keterangan "PPh Final UMKM masa ${y}-01" (sesuaikan bulannya).</li></ol>
+      <p class="muted"><small>Ini estimasi, bukan konsultasi pajak. Belum memperhitungkan PPh yang sudah dipotong pembeli, PPN, hari libur nasional, atau penghasilan yang dikenai pajak tersendiri. Pastikan ke KPP atau konsultan pajak.</small></p></div>`;
   },
 
   akun: async () => {
@@ -374,6 +369,7 @@ document.addEventListener('change', async e => {
   if (t.dataset.act === 'bln') { bulan = bulan.slice(0, 4) + '-' + t.value; render() }
   else if (t.dataset.act === 'thn') { bulan = t.value + '-' + bulan.slice(5, 7); render() }
   else if (t.dataset.act === 'bulan') { bulan = t.value; render() }
+  else if (t.dataset.act === 'bentuk') { if (!t.value) return; try { await api('/pajak', 'PUT', { bentuk: t.value }); await render(); note('Bentuk usaha tersimpan, pajak dihitung otomatis.') } catch (err) { note(err.message, 1) } }
   else if (t.name === 'tipe') $('#akunBox').innerHTML = akunBox(t.value, COA);
   else if (t.name === 'nama_bank') $('#bankLain').hidden = t.value !== '__lain';
   else if (t.id === 'logoFile' && t.files[0]) { try { await api('/profile', 'PUT', { logo: await resizeImg(t.files[0]) }); render() } catch (err) { note(err.message, 1) } }
