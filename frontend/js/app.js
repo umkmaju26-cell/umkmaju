@@ -136,7 +136,7 @@ const V = {
     return `<div style="display:flex;justify-content:space-between;align-items:center"><div><h1>Input Transaksi</h1><p class="muted">Pilih jenis transaksi, akun debit dan kredit terisi sesuai daftar akun SAK EMKM. Jurnal umum dan laporan keuangan dibuat otomatis.</p></div>${monthSel()}</div><div id="msg"></div>
     <div class="two" style="grid-template-columns:1fr 2fr"><form class="card" data-form="trx"><h3>Tambah Transaksi</h3><label>Tanggal</label><input type="date" name="tanggal" value="${bulan === today.slice(0, 7) ? today : bulan + '-01'}" required>
       <label>Jenis transaksi</label><select name="tipe">${Object.entries(TRX).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select><div id="akunBox">${akunBox('jual_tunai', ak)}</div>
-      <label>Keterangan</label><input name="keterangan" placeholder="Contoh: penjualan kue ke pelanggan"><label>Jumlah (Rp)</label><input type="number" name="jumlah" min="1" required><br><br><button class="btn" style="width:100%">Simpan Transaksi</button></form>
+      <label>Keterangan</label><input name="keterangan" placeholder="Contoh: penjualan kue ke pelanggan"><label>Jumlah (Rp)</label><input type="text" inputmode="numeric" autocomplete="off" data-rp name="jumlah" placeholder="Contoh: 1.500.000" required><br><br><button class="btn" style="width:100%">Simpan Transaksi</button></form>
       <div class="card"><h3>Daftar transaksi ${BLN[+bulan.slice(5) - 1]}</h3><table><tr><th>Tanggal</th><th>Keterangan</th><th>Debit</th><th>Kredit</th><th class="r">Jumlah</th><th></th></tr>
       ${trx.map(t => `<tr><td>${+t.tanggal.slice(8)} ${SHORT[+t.tanggal.slice(5, 7) - 1]}</td><td>${esc(t.keterangan)}<br><small class="muted">${esc(TRX[t.tipe]?.[0] || 'Transaksi')}</small></td><td>${esc(nm(t.akun_debit))}</td><td>${esc(nm(t.akun_kredit))}</td><td class="r"><b>${rp(t.jumlah)}</b></td><td><button class="btn out sm" data-act="del" data-id="${t.id}" aria-label="Hapus">×</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Belum ada transaksi bulan ini.</td></tr>'}</table></div></div>
     <div class="grid3"><div class="card"><p class="muted">Pendapatan bulan ini</p><div class="val">${rp(h.pen)}</div></div><div class="card"><p class="muted">Beban bulan ini</p><div class="val">${rp(h.beb)}</div></div><div class="card"><p class="muted">Laba (rugi) sementara</p><div class="val">${rp(h.laba)}</div></div></div>
@@ -355,6 +355,14 @@ const ACT = {
     Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `jurnal-${bulan}.csv` }).click() },
 };
 document.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (a && a.tagName !== 'SELECT') { e.preventDefault(); ACT[a.dataset.act]?.(a) } });
+document.addEventListener('input', e => {   // format ribuan dengan titik pada kolom jumlah (Rp)
+  const t = e.target; if (!t.matches?.('input[data-rp]')) return;
+  const pos = t.selectionStart, digitsBefore = t.value.slice(0, pos).replace(/\D/g, '').length;
+  const v = t.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  t.value = v.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  let n = 0, p = 0; while (p < t.value.length && n < digitsBefore) { if (/\d/.test(t.value[p])) n++; p++ }
+  t.setSelectionRange(p, p);
+});
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.act === 'bln') { bulan = bulan.slice(0, 4) + '-' + t.value; render() }
@@ -384,7 +392,7 @@ document.addEventListener('submit', async e => {
         await api('/transactions', 'POST', { tanggal: d.tanggal, tipe: 'pajak', akun_debit: '8101', akun_kredit: d.akun, keterangan: 'PPh Final UMKM masa ' + el.dataset.masa, jumlah: +el.dataset.j });
       } catch (err) { btn.disabled = false; $('#msgSetor').innerHTML = `<div class="alert">${esc(err.message)}</div>`; return }
       ACT.tutup(); await render(); note('Setoran dicatat.');
-    } else if (f === 'trx') { await api('/transactions', 'POST', d); render() }
+    } else if (f === 'trx') { d.jumlah = String(d.jumlah || '').replace(/\./g, ''); if (!(+d.jumlah > 0)) return note('Isi jumlah dengan angka lebih dari 0.', 1); await api('/transactions', 'POST', d); render() }
     else if (f === 'redeem') { const r = await api('/redeem', 'POST', { poin: d.poin, tipe }); await render(); if (tipe === 'voucher' && r?.[0]) showVoucher(r[0]); else note('Permintaan pencairan uang berhasil dicatat.') }
     else if (f === 'swa') {
       const x = { bulan, kode: e.target.dataset.k, swa: d.swa, keterangan: d.keterangan };
