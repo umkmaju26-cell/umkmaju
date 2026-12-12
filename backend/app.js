@@ -1,5 +1,6 @@
 // Jalankan: node backend/app.js  (Node 18+, tanpa package.json / dependensi)
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { hitungPajak, BENTUK } = require('./pajak.js');
 const SUPABASE_URL = 'https://xzchokdicbqkztgxvpnl.supabase.co';      // contoh: https://xxxx.supabase.co
 const SUPABASE_KEY = 'sb_publishable_iOhuMrcCoO2VeV8hoUVIow_tZ4zchf9';  // publishable (anon) key
 const PORT = process.env.PORT || 3000, FE = path.join(__dirname, '..', 'frontend');
@@ -79,6 +80,32 @@ const R = {
     return done(await rpc('beri_nilai', { p_id: Number(b.id), p_nilai: n, p_catatan: String(b.catatan || '').slice(0, 500) || null }, t));
   },
   'GET /api/esg': (b, t) => sb('/rest/v1/esg_scores?select=periode,nilai,kategori&order=periode', { token: t }),
+  'GET /api/pajak': async (b, t, q) => {
+    if (!/^20\d{2}$/.test(q.tahun || '')) return bad('Tahun tidak valid');
+    const tahun = Number(q.tahun);
+    const [p, ak] = await Promise.all([sb('/rest/v1/profiles?select=pajak', { token: t }), sb('/rest/v1/akun?select=kode,pos')]);
+    if (p.status >= 300) return p;
+    if (ak.status >= 300) return ak;
+    const trx = [];   // ambil bertahap karena Supabase membatasi 1000 baris per permintaan
+    for (let off = 0; ; off += 1000) {
+      const r = await sb(`/rest/v1/transactions?select=tanggal,akun_debit,akun_kredit,keterangan,jumlah&tanggal=gte.${tahun - 1}-01-01&tanggal=lt.${tahun + 2}-01-01&order=tanggal,id&limit=1000&offset=${off}`, { token: t });
+      if (r.status >= 300) return r;
+      trx.push(...r.data);
+      if (r.data.length < 1000) break;
+    }
+    return { status: 200, data: hitungPajak({ tahun, trx, akunOmzet: ak.data.filter(a => a.pos === 'pendapatan').map(a => a.kode), atur: p.data?.[0]?.pajak || {} }) };
+  },
+  'PUT /api/pajak': async (b, t) => {
+    if (!/^20\d{2}$/.test(String(b.tahun))) return bad('Tahun tidak valid');
+    if (!BENTUK.includes(b.bentuk)) return bad('Pilih bentuk usaha');
+    const angka = v => Math.max(0, Math.floor(Number(v) || 0));
+    const p = await sb('/rest/v1/profiles?select=pajak', { token: t });
+    if (p.status >= 300) return p;
+    const lama = p.data?.[0]?.pajak || {};
+    const pajak = { bentuk: b.bentuk, bebas: !!b.bebas, daftar: angka(b.daftar), sampai: angka(b.sampai),
+      tahun: { ...lama.tahun, [b.tahun]: { awal: angka(b.awal), lalu: angka(b.lalu) } } };
+    return done(await sb('/rest/v1/profiles?id=not.is.null', { method: 'PATCH', token: t, body: { pajak } }));
+  },
   'GET /api/points': async (b, t) => ({ status: 200, data: await poinData(t) }),
   'POST /api/redeem': async (b, t) => {
     const poin = parseInt(b.poin);

@@ -3,7 +3,7 @@ const rp = n => (n < 0 ? '-' : '') + 'Rp' + Math.abs(n).toLocaleString('id-ID');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const PAGES = [['dashboard', 'Dashboard'], ['transaksi', 'Transaksi'], ['jurnal', 'Jurnal Umum'], ['laporan', 'Laporan'], ['akun', 'Daftar Akun'], ['penilaian', 'Penilaian ESG'], ['grafik', 'Grafik ESG'], ['poin', 'Poin Reward'], ['edukasi', 'Edukasi'], ['profil', 'Profil']];
+const PAGES = [['dashboard', 'Dashboard'], ['transaksi', 'Transaksi'], ['jurnal', 'Jurnal Umum'], ['laporan', 'Laporan'], ['pajak', 'Pajak'], ['akun', 'Daftar Akun'], ['penilaian', 'Penilaian ESG'], ['grafik', 'Grafik ESG'], ['poin', 'Poin Reward'], ['edukasi', 'Edukasi'], ['profil', 'Profil']];
 const REK = [['Plastik ramah lingkungan', 'Ganti kemasan plastik sekali pakai dengan bahan ramah lingkungan.'], ['Evaluasi upah pekerja', 'Tinjau kesesuaian upah pekerja dengan ketentuan yang berlaku.'], ['Perbaiki pencatatan keuangan', 'Catat pemasukan dan pengeluaran secara rutin dan terpisah dari kas pribadi.'], ['Hemat listrik', 'Kurangi pemakaian listrik tanpa mengganggu operasional usaha.']];
 const VIDEO_TUTORIAL = ''; // isi URL video embed (mis. YouTube embed) bila sudah ada
 const KAT = n => n >= 85 ? 'Outstanding' : n >= 65 ? 'Excellent' : n >= 45 ? 'Good' : n >= 25 ? 'Partial' : 'Poor';
@@ -184,6 +184,41 @@ const V = {
     <div class="ok noprint"><div><b>Penilaian ESG</b><br>Isi penilaian mandiri ESG untuk ${bl(bulan)}. Nilai terbit setelah dinilai admin.</div><button class="btn" data-act="go" data-p="penilaian">Isi penilaian ESG</button></div>`;
   },
 
+  pajak: async () => {
+    const y = +bulan.slice(0, 4), d = await api('/pajak?tahun=' + y), a = d.atur, today = new Date().toLocaleDateString('sv-SE'), ini = today.slice(0, 7), cy = +today.slice(0, 4);
+    const thn = [...new Set([y, ...Array.from({ length: 4 }, (_, k) => cy - k)])].sort((p, q) => q - p);
+    const rows = d.bulan.filter(m => m.masa <= ini);
+    const status = m => {
+      if (!d.berhak) return '-';
+      if (!m.pajak) return '<span class="tag">Nihil</span>';
+      if (m.disetor >= m.pajak) return '<span class="tag">Sudah disetor</span>';
+      if (m.masa === ini) return '<span class="muted">Bulan berjalan</span>';
+      const lewat = today > m.jatuhTempo;
+      return `<span class="tag ${lewat ? 'out' : ''}">${lewat ? 'Lewat jatuh tempo' : 'Belum disetor'}</span> <button class="btn out sm noprint" data-act="setor" data-masa="${m.masa}" data-j="${m.pajak - m.disetor}">Catat setoran</button>`;
+    };
+    const terutang = rows.reduce((x, m) => x + m.pajak, 0), kurang = rows.reduce((x, m) => x + Math.max(0, m.pajak - m.disetor), 0);
+    const opt = [['op', 'Orang pribadi'], ['pt_perorangan', 'PT Perorangan'], ['koperasi', 'Koperasi'], ['badan_lama', 'CV / Firma / PT / BUMDes (masa peralihan)']];
+    const num = (n, l, v) => `<label>${l}</label><input type="number" name="${n}" min="0" step="1" value="${v || ''}">`;
+    return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h1>Pajak UMKM</h1><p class="muted">PPh Final 0,5% dari omzet (PP 55/2022 jo. PP 20/2026), dihitung dari akun pendapatan usaha.</p></div>
+      <div class="noprint"><select data-act="thn" style="width:auto">${thn.map(t => `<option ${t === y ? 'selected' : ''}>${t}</option>`).join('')}</select> <button class="btn out" data-act="print">Unduh PDF</button></div></div><div id="msg"></div>
+    ${d.berhak ? '' : `<div class="alert">${esc(d.alasan)}</div>`}
+    ${y < 2026 ? '<div class="alert">Perhitungan memakai aturan yang berlaku sekarang. Untuk tahun sebelum 2026, periksa ketentuan yang berlaku saat itu.</div>' : ''}
+    <div class="grid3"><div class="card"><p class="muted">Omzet ${y}</p><div class="val">${rp(d.omzetTahun)}</div><small class="muted">Batas Rp4,8 miliar${d.omzetTahun > 4.8e9 ? '. Terlampaui: tahun depan memakai tarif umum.' : ''}</small></div>
+      <div class="card"><p class="muted">PPh final terutang</p><div class="val">${rp(terutang)}</div>${a.bentuk === 'op' ? `<small class="muted">Sisa omzet bebas pajak: ${rp(Math.max(0, 5e8 - d.omzetTahun))}</small>` : ''}</div>
+      <div class="card"><p class="muted">Belum disetor</p><div class="val">${rp(kurang)}</div><small class="muted">Termasuk bulan berjalan</small></div></div>
+    <div class="card" style="overflow-x:auto"><table><tr><th>Masa</th><th class="r">Omzet</th><th class="r">Kena pajak</th><th class="r">PPh 0,5%</th><th>Jatuh tempo</th><th>Status</th></tr>
+      ${rows.map(m => `<tr><td>${bl(m.masa)}</td><td class="r">${rp(m.omzet)}</td><td class="r">${rp(m.kena)}</td><td class="r"><b>${rp(m.pajak)}</b></td><td>${tgl(m.jatuhTempo)}</td><td>${status(m)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Belum ada masa pajak.</td></tr>'}</table></div>
+    <div class="two noprint"><form class="card" data-form="pajak"><h3>Pengaturan pajak ${y}</h3><input type="hidden" name="tahun" value="${y}">
+      <label>Bentuk usaha (wajib pajak)</label><select name="bentuk" required><option value="">Pilih bentuk usaha</option>${opt.map(([v, t]) => `<option value="${v}" ${a.bentuk === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <label><input type="checkbox" name="bebas" style="width:auto" ${a.bebas ? 'checked' : ''}> Usaha saya jasa pekerjaan bebas (dokter, konsultan, notaris, kreator konten, dan sejenisnya)</label>
+      ${num('awal', `Omzet ${y} yang belum dicatat di UMKMAJU (Rp)`, a.awal)}
+      ${num('lalu', `Total omzet ${y - 1} (Rp), termasuk pasangan, anak belum dewasa, dan PT perorangan milik keluarga`, a.lalu)}
+      ${num('daftar', 'Khusus koperasi: tahun terdaftar sebagai wajib pajak', a.daftar)}
+      ${num('sampai', 'Khusus CV/Firma/PT/BUMDes: tahun terakhir fasilitas 0,5%', a.sampai)}<br><br><button class="btn">Simpan pengaturan</button></form>
+    <div class="card"><h3>Cara setor</h3><ol><li>Masuk ke Coretax, pilih Pembayaran → Layanan Mandiri Kode Billing.</li><li>Pilih KAP-KJS <b>411128-420</b>, masa dan tahun pajak, lalu isi jumlahnya.</li><li>Bayar sebelum kode billing kedaluwarsa, paling lambat tanggal 15 bulan berikutnya.</li><li>Setelah membayar, klik <b>Catat setoran</b> agar masuk ke pembukuan. Jika mencatat lewat menu Transaksi, tulis keterangan "PPh Final UMKM masa ${y}-01" (sesuaikan bulannya).</li></ol>
+      <p class="muted"><small>Ini estimasi, bukan konsultasi pajak. Belum memperhitungkan PPh yang sudah dipotong pembeli, PPN, hari libur nasional, atau penghasilan yang dikenai pajak tersendiri. Pastikan ke KPP atau konsultan pajak.</small></p></div></div>`;
+  },
+
   akun: async () => {
     const ak = await coa();
     return `<h1>Daftar Akun</h1><p class="muted">Daftar akun (chart of accounts) disusun mengikuti struktur laporan SAK EMKM: laporan posisi keuangan, laporan laba rugi, dan catatan atas laporan keuangan. Akun dipakai otomatis pada setiap jenis transaksi.</p>
@@ -273,6 +308,13 @@ const bukti = file => new Promise((ok, no) => {
   img.onerror = () => no(new Error('Gambar tidak dapat dibaca (gunakan JPG/PNG/WebP)')); img.src = u;
 });
 const ACT = {
+  setor: async a => {
+    const masa = a.dataset.masa, j = +a.dataset.j;
+    const tanggal = prompt(`Catat setoran ${rp(j)} untuk ${bl(masa)}. Isi hanya jika sudah dibayar.\nTanggal bayar (TTTT-BB-HH):`, new Date().toLocaleDateString('sv-SE'));
+    if (!tanggal) return;
+    const bank = confirm('Dibayar dari rekening bank usaha?\nOK = Bank, Batal = Kas tunai');
+    try { await api('/transactions', 'POST', { tanggal, tipe: 'pajak', akun_debit: '8101', akun_kredit: bank ? '1102' : '1101', keterangan: 'PPh Final UMKM masa ' + masa, jumlah: j }); await render(); note('Setoran dicatat.') } catch (e) { note(e.message, 1) }
+  },
   nilaiu: a => { AU = a.dataset.id; AUN = a.dataset.n; render() }, kembali: () => { AU = null; render() },
   lihatb: async a => { try { const b = await api('/bukti?id=' + a.dataset.id);
     if (b.bukti_data.startsWith('data:application/pdf')) open(URL.createObjectURL(await (await fetch(b.bukti_data)).blob()));
@@ -315,6 +357,7 @@ document.addEventListener('submit', async e => {
       if (d.berkas && d.berkas.size) { x.bukti_data = await bukti(d.berkas); x.bukti_nama = d.berkas.name }
       await api('/penilaian', 'POST', x); await render(); note('Penilaian terkirim, menunggu dinilai admin.');
     }
+    else if (f === 'pajak') { await api('/pajak', 'PUT', d); await render(); note('Pengaturan pajak tersimpan.') }
     else if (f === 'nilai') { await api('/admin-nilai', 'POST', { id: e.target.dataset.id, nilai: d.nilai, catatan: d.catatan }); await render(); note('Nilai tersimpan.') }
     else if (f === 'profil') {
       if (d.nama_bank === '__lain') d.nama_bank = (d.bank_lain || '').trim();
