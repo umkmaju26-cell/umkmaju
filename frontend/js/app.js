@@ -7,7 +7,7 @@ const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Ag
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const PAGES = [['dashboard', 'Dashboard'], ['transaksi', 'Transaksi'], ['jurnal', 'Jurnal Umum'], ['laporan', 'Laporan'], ['pajak', 'Pajak'], ['akun', 'Daftar Akun'], ['penilaian', 'Penilaian ESG'], ['grafik', 'Grafik ESG'], ['poin', 'Poin Reward'], ['edukasi', 'Edukasi'], ['profil', 'Profil']];
 const REK = [['Plastik ramah lingkungan', 'Ganti kemasan plastik sekali pakai dengan bahan ramah lingkungan.'], ['Evaluasi upah pekerja', 'Tinjau kesesuaian upah pekerja dengan ketentuan yang berlaku.'], ['Perbaiki pencatatan keuangan', 'Catat pemasukan dan pengeluaran secara rutin dan terpisah dari kas pribadi.'], ['Hemat listrik', 'Kurangi pemakaian listrik tanpa mengganggu operasional usaha.']];
-const VIDEO_TUTORIAL = 'https://www.youtube.com/embed/iDb27vE7w48'; // isi URL video embed (mis. YouTube embed) bila sudah ada
+const VIDEO_TUTORIAL = 'https://www.youtube.com/embed/4hxSpkbNJuI'; // isi URL video embed (mis. YouTube embed) bila sudah ada
 const KAT = n => n >= 85 ? 'Outstanding' : n >= 65 ? 'Excellent' : n >= 45 ? 'Good' : n >= 25 ? 'Partial' : 'Poor';
 const bl = ym => BLN[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
 
@@ -291,7 +291,7 @@ const V = {
   },
 
   edukasi: async () => {
-    const art = await api('/articles'), vids = [['Tutorial penggunaan web', 'Pengenalan fitur untuk pengguna baru', 'iDb27vE7w48'], ['Panduan pencatatan laporan keuangan', 'Mencatat pemasukan dan pengeluaran usaha', 'MuthkNHjt_A'], ['Kewajiban perpajakan UMKM', 'Memahami pajak yang perlu dipenuhi', 'IYDND_TWXsg']];
+    const art = await api('/articles'), vids = [['Tutorial penggunaan web', 'Pengenalan fitur untuk pengguna baru', '4hxSpkbNJuI'], ['Panduan pencatatan laporan keuangan', 'Mencatat pemasukan dan pengeluaran usaha', 'MuthkNHjt_A'], ['Kewajiban perpajakan UMKM', 'Memahami pajak yang perlu dipenuhi', 'IYDND_TWXsg']];
     return `<h1>Pusat Edukasi dan Informasi UMKM</h1><p class="muted">Belajar menggunakan web, mencatat keuangan, memahami pajak, dan ikuti kabar terbaru.</p>
     <p><button class="btn ${etab === 'edukasi' ? '' : 'out'}" data-act="etab" data-t="edukasi">Edukasi</button> <button class="btn ${etab === 'info' ? '' : 'out'}" data-act="etab" data-t="info">Informasi</button></p>
     ${etab === 'edukasi' ? `<div class="ok card"><div><b>Selamat datang di UMKMAJU</b><br>Mulai dengan video tutorial penggunaan web.</div><button class="btn" data-act="video">Tonton tutorial</button></div><div class="grid3">${vids.map(v => { const id = esc(v[2]), thumb = id ? `<img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="Pratinjau video: ${esc(v[0])}" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : '';
