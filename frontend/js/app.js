@@ -3,7 +3,7 @@ const rp = n => (n < 0 ? '-' : '') + 'Rp' + Math.abs(n).toLocaleString('id-ID');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const PAGES = [['dashboard', 'Dashboard'], ['transaksi', 'Transaksi'], ['jurnal', 'Jurnal Umum'], ['laporan', 'Laporan'], ['akun', 'Daftar Akun'], ['penilaian', 'Penilaian ESG'], ['grafik', 'Grafik ESG'], ['poin', 'Poin Reward'], ['edukasi', 'Edukasi'], ['profil', 'Profil']];
+const PAGES = [['dashboard', 'Dashboard'], ['transaksi', 'Transaksi'], ['jurnal', 'Jurnal Umum'], ['laporan', 'Laporan'], ['pajak', 'Pajak'], ['penilaian', 'Penilaian ESG'], ['grafik', 'Grafik ESG'], ['poin', 'Poin Reward'], ['edukasi', 'Edukasi'], ['profil', 'Profil']];
 const REK = [['Plastik ramah lingkungan', 'Ganti kemasan plastik sekali pakai dengan bahan ramah lingkungan.'], ['Evaluasi upah pekerja', 'Tinjau kesesuaian upah pekerja dengan ketentuan yang berlaku.'], ['Perbaiki pencatatan keuangan', 'Catat pemasukan dan pengeluaran secara rutin dan terpisah dari kas pribadi.'], ['Hemat listrik', 'Kurangi pemakaian listrik tanpa mengganggu operasional usaha.']];
 const VIDEO_TUTORIAL = ''; // isi URL video embed (mis. YouTube embed) bila sudah ada
 const KAT = n => n >= 85 ? 'Outstanding' : n >= 65 ? 'Excellent' : n >= 45 ? 'Good' : n >= 25 ? 'Partial' : 'Poor';
@@ -21,7 +21,10 @@ const resizeImg = file => new Promise((ok, no) => {
 });
 const SYARAT_VOUCHER = ['Simpan atau tunjukkan kode voucher ini.', 'Voucher dapat dilihat lagi di menu Poin Reward → Voucher Saya.']; // ubah sesuai ketentuan voucher Anda
 const tgl = d => d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
-let tok = localStorage.getItem('tok'), page = tok ? 'dashboard' : 'landing', bulan = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0'), tab = 'laba', etab = 'edukasi';
+let RESET = null, HASHERR = '';
+const PJ = { bentuk: 'badan', tahun: String(new Date().getFullYear()) };
+const PAJAK = { badan: .22, diskon: .5, batas31E: 4.8e9, batas50M: 5e10, final: .005, batasFinal: 4.8e9, op500: 5e8 }; // tarif sesuai UU PPh & PP 20/2026; periksa ulang bila aturan berubah
+let tok = localStorage.getItem('tok'), page = tok ? 'dashboard' : 'landing', bulan = new Date().toISOString().slice(0, 7), tab = 'laba', etab = 'edukasi';
 const api = async (p, m = 'GET', b) => {
   const r = await fetch('/api' + p, { method: m, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: b ? JSON.stringify(b) : undefined });
   const d = await r.json().catch(() => null);
@@ -29,61 +32,22 @@ const api = async (p, m = 'GET', b) => {
   return d;
 };
 const logout = () => { tok = null; ADMIN = null; localStorage.removeItem('tok'); page = 'landing'; render() };
-const monthSel = () => {
-  const y = +bulan.slice(0, 4), m = bulan.slice(5, 7), cy = new Date().getFullYear();
-  const yrs = Array.from({ length: 6 }, (_, k) => cy - k); if (!yrs.includes(y)) yrs.push(y); yrs.sort((a, b) => b - a);
-  const mo = BLN.map((n, k) => { const v = String(k + 1).padStart(2, '0'); return `<option value="${v}" ${v === m ? 'selected' : ''}>${n}</option>` }).join('');
-  const yo = yrs.map(v => `<option value="${v}" ${v === y ? 'selected' : ''}>${v}</option>`).join('');
-  return `<span class="noprint" style="display:inline-flex;gap:8px"><select data-act="bln" style="width:auto">${mo}</select><select data-act="thn" style="width:auto">${yo}</select></span>`;
-};
+const monthSel = () => `<select class="noprint" data-act="bulan" style="width:auto">${Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setMonth(d.getMonth() - i, 1); const v = d.toISOString().slice(0, 7); return `<option value="${v}" ${v === bulan ? 'selected' : ''}>${bl(v)}</option>` }).join('')}</select>`;
 
-// ---- akuntansi (SAK EMKM): daftar akun, jenis transaksi, jurnal ----
-let COA = [];
-const coa = async () => COA.length ? COA : (COA = await api('/akun'));
-const an = k => COA.find(a => a.kode === k)?.nama || '';
-const nm = k => k + ' ' + an(k);
-const ac = n => n < 0 ? '(' + rp(-n) + ')' : rp(n);
-const POS = { aset_lancar: 'Aset lancar', aset_tetap: 'Aset tetap', liab_pendek: 'Liabilitas jangka pendek', liab_panjang: 'Liabilitas jangka panjang', ekuitas: 'Ekuitas', pendapatan: 'Pendapatan usaha', pendapatan_lain: 'Pendapatan lain-lain', beban_pokok: 'Beban pokok penjualan', beban_usaha: 'Beban usaha', beban_keuangan: 'Beban keuangan', beban_lain: 'Beban lain-lain', pajak: 'Beban pajak penghasilan' };
-const KB = ['1101', '1102'], BEBAN = ['6101', '6102', '6103', '6104', '6105', '6106', '6107', '6108', '6109', '7101', '7102'];
-// jenis transaksi: [label, akun debit, akun kredit]; teks = kode tetap, larik = pilihan, null = semua akun
-const TRX = {
-  jual_tunai: ['Penjualan / pendapatan tunai', KB, ['4101', '4102', '4201', '4202']],
-  jual_kredit: ['Penjualan kredit (pelanggan belum membayar)', '1103', ['4101', '4102', '4202']],
-  terima_piutang: ['Pelanggan membayar piutang', KB, '1103'],
-  beli_tunai: ['Pembelian barang dagang / bahan baku (tunai)', ['5101', '5102'], KB],
-  beli_kredit: ['Pembelian barang dagang / bahan baku (utang)', ['5101', '5102'], '2101'],
-  beli_lancar: ['Pembelian persediaan / perlengkapan (tunai)', ['1104', '1105'], KB],
-  beban_tunai: ['Pembayaran beban usaha (tunai)', BEBAN, KB],
-  beban_utang: ['Beban yang belum dibayar', BEBAN, ['2102', '2101']],
-  bayar_utang: ['Pembayaran utang / cicilan pokok', ['2101', '2102', '2103', '2201', '2202'], KB],
-  pinjaman: ['Pinjaman diterima', KB, ['2201', '2202']],
-  modal: ['Setoran modal pemilik / saldo awal kas', KB, '3101'],
-  prive: ['Pengambilan pribadi pemilik (prive)', '3102', KB],
-  beli_aset: ['Pembelian aset tetap', ['1201', '1202', '1203'], KB],
-  susut: ['Penyusutan aset tetap', '6105', '1204'],
-  pajak: ['Pembayaran pajak penghasilan final', '8101', KB],
-  manual: ['Jurnal manual / penyesuaian (pilih sendiri akunnya)', null, null],
-};
-const opsi = (name, v, ak) => {
-  const L = v === null ? ak.filter(a => a.posting) : [].concat(v).map(k => ak.find(a => a.kode === k)).filter(Boolean);
-  return L.length === 1 ? `<input type="hidden" name="${name}" value="${L[0].kode}"><input value="${esc(L[0].kode + ' ' + L[0].nama)}" disabled>`
-    : `<select name="${name}">${L.map(a => `<option value="${a.kode}">${esc(a.kode + ' ' + a.nama)}</option>`).join('')}</select>`;
-};
-const akunBox = (tipe, ak) => `<label>Akun didebit</label>${opsi('akun_debit', TRX[tipe][1], ak)}<label>Akun dikredit</label>${opsi('akun_kredit', TRX[tipe][2], ak)}`;
-const jurnal = trx => trx.flatMap(t => { const j = +t.jumlah, d = +t.tanggal.slice(8) + ' ' + SHORT[+t.tanggal.slice(5, 7) - 1];
-  return [{ d, tg: t.tanggal, a: t.akun_debit, k: t.keterangan, db: j }, { a: t.akun_kredit, kr: j, in: 1 }] });
-const ringkasTrx = (trx, A) => { let pen = 0, beb = 0;
-  trx.forEach(t => { const j = +t.jumlah, d = A[t.akun_debit]?.kelompok, k = A[t.akun_kredit]?.kelompok;
-    if (k === 'Pendapatan') pen += j; if (d === 'Pendapatan') pen -= j; if (d === 'Beban') beb += j; if (k === 'Beban') beb -= j });
-  return { pen, beb, laba: pen - beb } };
+// ---- logika akuntansi sederhana ----
+const akun = (t) => t.jenis === 'Pemasukan' ? (t.kategori === 'Penjualan' ? 'Pendapatan penjualan' : 'Pendapatan ' + t.kategori.toLowerCase()) : (['Perlengkapan'].includes(t.kategori) ? 'Perlengkapan' : 'Beban ' + t.kategori.toLowerCase());
+const jurnal = trx => trx.flatMap(t => { const a = akun(t), j = t.jumlah, d = t.tanggal.slice(8).replace(/^0/, '') + ' ' + SHORT[+t.tanggal.slice(5, 7) - 1];
+  return t.jenis === 'Pemasukan' ? [{ d, a: 'Kas', k: t.keterangan, db: j }, { a, kr: j, in: 1 }] : [{ d, a, k: t.keterangan, db: j }, { a: 'Kas', kr: j, in: 1 }] });
+const hitung = trx => { const sm = f => trx.filter(f).reduce((x, t) => x + +t.jumlah, 0); const masuk = sm(t => t.jenis === 'Pemasukan'), keluar = sm(t => t.jenis === 'Pengeluaran');
+  const beban = {}; trx.filter(t => t.jenis === 'Pengeluaran').forEach(t => beban[akun(t)] = (beban[akun(t)] || 0) + +t.jumlah); return { masuk, keluar, laba: masuk - keluar, beban } };
 
 // ---- tampilan ----
 async function render() {
   if (tok && ADMIN === null) { try { ADMIN = (await api('/me')).admin } catch { ADMIN = false } }
-  $('#top').innerHTML = '<b class="logo">UMKMAJU</b>' + (tok ? (ADMIN ? [...PAGES, ['admin', 'Admin']] : PAGES).map(([k, t]) => `<button class="nav ${k === page ? 'on' : ''}" data-act="go" data-p="${k}">${t}</button>`).join('') + '<span class="sp"></span><button class="btn out" data-act="logout">Keluar</button>'
+  $('#top').innerHTML = '<b class="logo">UMKMAJU</b>' + (tok && !RESET ? (ADMIN ? [...PAGES, ['admin', 'Admin']] : PAGES).map(([k, t]) => `<button class="nav ${k === page ? 'on' : ''}" data-act="go" data-p="${k}">${t}</button>`).join('') + '<span class="sp"></span><button class="btn out" data-act="logout">Keluar</button>'
     : '<span class="sp"></span><button class="btn out" data-act="go" data-p="auth">Masuk</button><button class="btn" data-act="go" data-p="auth">Daftar</button>');
   $('#app').innerHTML = '<p class="muted">Memuat…</p>';
-  try { $('#app').innerHTML = await V[tok ? page : (page === 'auth' ? 'auth' : 'landing')]() } catch (e) { $('#app').innerHTML = `<div class="alert">${esc(e.message)}</div>` }
+  try { $('#app').innerHTML = await V[RESET ? 'reset' : tok ? page : (page === 'auth' ? 'auth' : 'landing')]() } catch (e) { $('#app').innerHTML = `<div class="alert">${esc(e.message)}</div>` }
 }
 const chart = esg => `<div class="bars">${esg.slice(-6).map(e => `<div class="bar"><b>${e.nilai}</b><i class="${e.nilai < 45 ? 'low' : ''}" style="height:${e.nilai * 1.6}px"></i><span>${SHORT[+e.periode.slice(5, 7) - 1]}</span></div>`).join('')}</div>`;
 const news = a => a.map(x => `<p><span class="tag">${esc(x.jenis)}</span><br><b>${esc(x.judul)}</b><br><small class="muted">${esc(x.tanggal)} · ${esc(x.ringkasan)}</small></p>`).join('');
@@ -93,6 +57,7 @@ const V = {
   landing: async () => `<section class="hero"><div><h1>Catat keuangan usaha, pantau ESG, dapatkan poin reward</h1><p class="muted">Web untuk UMKM yang membuat laporan keuangan dari transaksi Anda dan mengubah nilai ESG yang baik menjadi manfaat ekonomi</p><button class="btn" data-act="go" data-p="auth">Daftar</button> <button class="btn out" data-act="go" data-p="auth">Masuk</button></div>
     <div class="card"><p class="muted">Contoh tampilan, nilai ESG akhir bulan</p><h2 class="big">62<small>/100</small> <span class="tag">Good</span></h2><p>Poin bulan ini: <b>50 poin</b> (Rp50.000)</p></div></section>
     <h2>Fitur utama</h2><div class="grid4">${fitur.map(f => `<div class="card"><h3>${f[0]}</h3><p class="muted">${f[1]}</p></div>`).join('')}</div>`,
+  reset: async () => `<div class="auth"><h1 style="text-align:center">Atur kata sandi baru</h1><div id="msg"></div><form class="card" data-form="reset" style="max-width:460px;margin:0 auto"><label>Kata sandi baru</label><input type="password" name="password" minlength="8" placeholder="Minimal 8 karakter" required><label>Ulangi kata sandi baru</label><input type="password" name="ulang" minlength="8" required><br><br><button class="btn" style="width:100%">Simpan kata sandi</button><p style="text-align:center"><a href="#" data-act="go" data-p="auth">Batal</a></p></form></div>`,
   auth: async () => `<div class="auth"><h1 style="text-align:center">Masuk atau buat akun UMKM</h1><p class="muted" style="text-align:center">Satu akun untuk satu usaha.</p><div id="msg"></div><div class="two">
     <form class="card" data-form="login"><h2>Masuk</h2><label>Email</label><input name="email" type="email" placeholder="nama@email.com" required><label>Kata Sandi</label><input name="password" type="password" placeholder="Masukkan kata sandi" required><p><a href="#" data-act="lupa">Lupa kata sandi?</a></p><button class="btn" style="width:100%">Masuk</button></form>
     <form class="card" data-form="register"><h2>Daftar</h2><label>Nama usaha</label><input name="nama_usaha" placeholder="Nama UMKM Anda" required><label>Email</label><input name="email" type="email" placeholder="nama@email.com" required><label>Kata Sandi</label><input name="password" type="password" minlength="8" placeholder="Minimal 8 karakter" required><br><br><button class="btn" style="width:100%">Buat akun</button><p class="muted"><small>Setelah mendaftar, Anda akan diperkenalkan dengan video tutorial penggunaan web</small></p></form></div></div>`,
@@ -117,77 +82,59 @@ const V = {
   },
 
   transaksi: async () => {
-    const [trx, ak] = await Promise.all([api('/transactions?bulan=' + bulan), coa()]), A = Object.fromEntries(ak.map(a => [a.kode, a])), h = ringkasTrx(trx, A), today = new Date().toLocaleDateString('sv-SE');
-    return `<div style="display:flex;justify-content:space-between;align-items:center"><div><h1>Input Transaksi</h1><p class="muted">Pilih jenis transaksi, akun debit dan kredit terisi sesuai daftar akun SAK EMKM. Jurnal umum dan laporan keuangan dibuat otomatis.</p></div>${monthSel()}</div><div id="msg"></div>
+    const trx = await api('/transactions?bulan=' + bulan), h = hitung(trx), today = new Date().toISOString().slice(0, 10);
+    return `<div style="display:flex;justify-content:space-between;align-items:center"><div><h1>Input Transaksi Manual</h1><p class="muted">Catat transaksi selama satu bulan. Jurnal umum dan laporan keuangan dibuat otomatis.</p></div>${monthSel()}</div><div id="msg"></div>
     <div class="two" style="grid-template-columns:1fr 2fr"><form class="card" data-form="trx"><h3>Tambah Transaksi</h3><label>Tanggal</label><input type="date" name="tanggal" value="${bulan === today.slice(0, 7) ? today : bulan + '-01'}" required>
-      <label>Jenis transaksi</label><select name="tipe">${Object.entries(TRX).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select><div id="akunBox">${akunBox('jual_tunai', ak)}</div>
-      <label>Keterangan</label><input name="keterangan" placeholder="Contoh: penjualan kue ke pelanggan"><label>Jumlah (Rp)</label><input type="number" name="jumlah" min="1" required><br><br><button class="btn" style="width:100%">Simpan Transaksi</button></form>
-      <div class="card"><h3>Daftar transaksi ${BLN[+bulan.slice(5) - 1]}</h3><table><tr><th>Tanggal</th><th>Keterangan</th><th>Debit</th><th>Kredit</th><th class="r">Jumlah</th><th></th></tr>
-      ${trx.map(t => `<tr><td>${+t.tanggal.slice(8)} ${SHORT[+t.tanggal.slice(5, 7) - 1]}</td><td>${esc(t.keterangan)}<br><small class="muted">${esc(TRX[t.tipe]?.[0] || 'Transaksi')}</small></td><td>${esc(nm(t.akun_debit))}</td><td>${esc(nm(t.akun_kredit))}</td><td class="r"><b>${rp(t.jumlah)}</b></td><td><button class="btn out sm" data-act="del" data-id="${t.id}" aria-label="Hapus">×</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Belum ada transaksi bulan ini.</td></tr>'}</table></div></div>
-    <div class="grid3"><div class="card"><p class="muted">Pendapatan bulan ini</p><div class="val">${rp(h.pen)}</div></div><div class="card"><p class="muted">Beban bulan ini</p><div class="val">${rp(h.beb)}</div></div><div class="card"><p class="muted">Laba (rugi) sementara</p><div class="val">${rp(h.laba)}</div></div></div>
+      <label>Jenis</label><select name="jenis"><option>Pemasukan</option><option>Pengeluaran</option></select><label>Kategori</label><input name="kategori" list="kat" value="Penjualan" required><datalist id="kat"><option>Penjualan<option>Gaji<option>Perlengkapan<option>Listrik<option>Lainnya</datalist>
+      <label>Keterangan</label><input name="keterangan" placeholder="Penjualan tunai"><label>Jumlah (Rp)</label><input type="number" name="jumlah" min="1" required><br><br><button class="btn" style="width:100%">Simpan Transaksi</button></form>
+      <div class="card"><h3>Daftar transaksi ${BLN[+bulan.slice(5) - 1]}</h3><table><tr><th>Tanggal</th><th>Keterangan</th><th>Kategori</th><th>Jenis</th><th class="r">Jumlah</th><th></th></tr>
+      ${trx.map(t => `<tr><td>${+t.tanggal.slice(8)} ${SHORT[+t.tanggal.slice(5, 7) - 1]}</td><td>${esc(t.keterangan)}</td><td>${esc(t.kategori)}</td><td><span class="tag ${t.jenis === 'Pengeluaran' ? 'out' : ''}">${t.jenis}</span></td><td class="r"><b>${rp(t.jumlah)}</b></td><td><button class="btn out sm" data-act="del" data-id="${t.id}" aria-label="Hapus">×</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Belum ada transaksi bulan ini.</td></tr>'}</table></div></div>
+    <div class="grid3"><div class="card"><p class="muted">Total pemasukan</p><div class="val">${rp(h.masuk)}</div></div><div class="card"><p class="muted">Total pengeluaran</p><div class="val">${rp(h.keluar)}</div></div><div class="card"><p class="muted">Selisih bulan ini</p><div class="val">${rp(h.laba)}</div></div></div>
     <div class="ok"><div><b>Semua transaksi bulan ini sudah dicatat?</b><br>Jurnal umum dan laporan keuangan ${BLN[+bulan.slice(5) - 1]} akan dibuat dari ${trx.length} transaksi di atas.</div><button class="btn" data-act="go" data-p="jurnal">Buat jurnal</button></div>`;
   },
 
   jurnal: async () => {
-    const [trx] = await Promise.all([api('/transactions?bulan=' + bulan), coa()]), rows = jurnal(trx), D = rows.reduce((x, r) => x + (r.db || 0), 0), K = rows.reduce((x, r) => x + (r.kr || 0), 0);
-    return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h1>Jurnal Umum</h1><p class="muted">Dibuat otomatis dari ${trx.length} transaksi ${bl(bulan)}. ${rows.length ? (D === K ? '<span class="tag">Debit = Kredit (seimbang)</span>' : '<span class="tag out">Debit dan kredit belum seimbang</span>') : ''}</p></div><div class="noprint">${monthSel()} <button class="btn out" data-act="csv">Unduh Excel</button> <button class="btn out" data-act="print">Unduh PDF</button></div></div>
-    <div class="card"><table><tr><th>Tanggal</th><th>Akun</th><th>Keterangan</th><th class="r">Debit</th><th class="r">Kredit</th></tr>${rows.map(r => `<tr><td>${r.d || ''}</td><td class="${r.in ? 'ind' : ''}">${esc(nm(r.a))}</td><td>${esc(r.k || '')}</td><td class="r">${r.db ? rp(r.db) : ''}</td><td class="r">${r.kr ? rp(r.kr) : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Belum ada transaksi.</td></tr>'}
-    ${rows.length ? `<tr><td colspan="3"><b>Jumlah</b></td><td class="r"><b>${rp(D)}</b></td><td class="r"><b>${rp(K)}</b></td></tr>` : ''}</table></div>
+    const trx = await api('/transactions?bulan=' + bulan), rows = jurnal(trx);
+    return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h1>Jurnal Umum</h1><p class="muted">Dibuat otomatis dari ${trx.length} transaksi ${bl(bulan)}.</p></div><div class="noprint">${monthSel()} <button class="btn out" data-act="csv">Unduh Excel</button> <button class="btn out" data-act="print">Unduh PDF</button></div></div>
+    <div class="card"><table><tr><th>Tanggal</th><th>Akun</th><th>Keterangan</th><th class="r">Debit</th><th class="r">Kredit</th></tr>${rows.map(r => `<tr><td>${r.d || ''}</td><td class="${r.in ? 'ind' : ''}">${esc(r.a)}</td><td>${esc(r.k || '')}</td><td class="r">${r.db ? rp(r.db) : ''}</td><td class="r">${r.kr ? rp(r.kr) : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Belum ada transaksi.</td></tr>'}</table></div>
     <div class="ok noprint"><div><b>Jurnal umum sudah dibuat</b><br>Lanjutkan untuk melihat laporan keuangan usaha.</div><button class="btn" data-act="go" data-p="laporan">Buat laporan</button></div>`;
   },
 
   laporan: async () => {
-    const [ak, rs, trx, p] = await Promise.all([coa(), api('/ringkasan?bulan=' + bulan), api('/transactions?bulan=' + bulan), api('/profile')]);
-    const A = Object.fromEntries(ak.map(a => [a.kode, a])), R = Object.fromEntries(rs.map(r => [r.kode, r])), y = bulan.slice(0, 4), mn = BLN[+bulan.slice(5) - 1], akhir = new Date(+y, +bulan.slice(5), 0).getDate() + ' ' + mn + ' ' + y;
-    // saldo per akun: per = 'bln' (bulan ini), 'thn' (Januari s.d. bulan ini), 'sd' (kumulatif), 'awal' (awal bulan)
-    const dk = (k, per) => { const r = R[k] || {}; return per === 'awal' ? [(+r.d_sd || 0) - (+r.d_bln || 0), (+r.k_sd || 0) - (+r.k_bln || 0)] : [+r['d_' + per] || 0, +r['k_' + per] || 0] };
-    const sal = (a, per) => { const [d, k] = dk(a.kode, per); return a.normal === 'D' ? d - k : k - d };
-    const sg = (a, per) => (a.normal === (['Aset', 'Beban'].includes(a.kelompok) ? 'D' : 'K') ? 1 : -1) * sal(a, per); // akun pengurang (akumulasi penyusutan, prive) bernilai negatif
-    const tot = (pos, per) => ak.filter(a => a.pos === pos).reduce((x, a) => x + sg(a, per), 0);
-    const LR = per => { const pen = tot('pendapatan', per), pl = tot('pendapatan_lain', per), pok = tot('beban_pokok', per), us = tot('beban_usaha', per), ke = tot('beban_keuangan', per), lb = tot('beban_lain', per), px = tot('pajak', per), kotor = pen - pok, usaha = kotor - us, sbp = usaha + pl - ke - lb; return { pen, pl, pok, us, ke, lb, px, kotor, usaha, sbp, bersih: sbp - px } };
-    const L = { bln: LR('bln'), thn: LR('thn'), sd: LR('sd') };
-    const r1 = (l, v, bold, ind) => `<tr><td class="${ind ? 'ind' : ''}">${bold ? '<b>' + esc(l) + '</b>' : esc(l)}</td><td class="r">${v === '' ? '' : bold ? '<b>' + ac(v) + '</b>' : ac(v)}</td></tr>`;
-    const r2 = (l, v1, v2, bold, ind) => { const c = v => v === '' ? '' : bold ? '<b>' + ac(v) + '</b>' : ac(v); return `<tr><td class="${ind ? 'ind' : ''}">${bold ? '<b>' + esc(l) + '</b>' : esc(l)}</td><td class="r">${c(v1)}</td><td class="r">${c(v2)}</td></tr>` };
-    const blokLR = (jdl, pos, key) => { const d = ak.filter(a => a.pos === pos && (sal(a, 'bln') || sal(a, 'thn'))); return d.length ? r2(jdl, '', '', 1) + d.map(a => r2(a.nama, sg(a, 'bln'), sg(a, 'thn'), 0, 1)).join('') + r2('Total ' + jdl.toLowerCase(), L.bln[key], L.thn[key], 1) : '' };
-    const lr2 = (l, key) => r2(l, L.bln[key], L.thn[key], 1);
-    const bk = (jdl, pos) => { const d = ak.filter(a => a.pos === pos && sal(a, 'sd')); return r1(jdl, '', 1) + d.map(a => r1(a.nama, sg(a, 'sd'), 0, 1)).join('') + r1('Total ' + jdl.toLowerCase(), tot(pos, 'sd'), 1) };
-    const aset = tot('aset_lancar', 'sd') + tot('aset_tetap', 'sd'), liab = tot('liab_pendek', 'sd') + tot('liab_panjang', 'sd'), labaThn = L.thn.bersih, labaLalu = L.sd.bersih - labaThn, ekuitas = tot('ekuitas', 'sd') + labaLalu + labaThn;
-    // arus kas (metode langsung): kas = akun 1101 + 1102, dikelompokkan menurut akun lawan
-    const KAS = ['1101', '1102'], gr = a => a.pos === 'aset_tetap' ? 'Aktivitas investasi' : ['liab_panjang', 'ekuitas'].includes(a.pos) ? 'Aktivitas pendanaan' : 'Aktivitas operasi', G = { 'Aktivitas operasi': {}, 'Aktivitas investasi': {}, 'Aktivitas pendanaan': {} };
-    trx.forEach(t => { const d = KAS.includes(t.akun_debit), k = KAS.includes(t.akun_kredit); if (d === k) return; const l = A[d ? t.akun_kredit : t.akun_debit]; if (!l) return; const g = G[gr(l)]; g[l.nama] = (g[l.nama] || 0) + (d ? 1 : -1) * +t.jumlah });
-    const kasNet = (per) => KAS.reduce((x, k) => x + dk(k, per)[0] - dk(k, per)[1], 0), net = Object.values(G).reduce((x, g) => x + Object.values(g).reduce((y2, v) => y2 + v, 0), 0);
-    // neraca saldo
-    const NS = ak.filter(a => a.posting).map(a => { const [d, k] = dk(a.kode, 'sd'), n = d - k; return { a, d: n > 0 ? n : 0, k: n < 0 ? -n : 0 } }).filter(x => x.d || x.k), ND = NS.reduce((x, r) => x + r.d, 0), NK = NS.reduce((x, r) => x + r.k, 0);
-    // buku besar (transaksi bulan terpilih + saldo awal)
-    const bb = ak.filter(a => a.posting).map(a => { const aw = sal(a, 'awal'), ls = trx.filter(t => t.akun_debit === a.kode || t.akun_kredit === a.kode); if (!ls.length && !aw) return ''; let s = aw;
-      return `<h4>${esc(nm(a.kode))} <span class="muted">(saldo normal ${a.normal === 'D' ? 'debit' : 'kredit'})</span></h4><table><tr><th>Tanggal</th><th>Keterangan</th><th class="r">Debit</th><th class="r">Kredit</th><th class="r">Saldo</th></tr><tr><td></td><td>Saldo awal</td><td></td><td></td><td class="r">${ac(aw)}</td></tr>${ls.map(t => { const d = t.akun_debit === a.kode, j = +t.jumlah; s += d === (a.normal === 'D') ? j : -j;
-        return `<tr><td>${+t.tanggal.slice(8)} ${SHORT[+t.tanggal.slice(5, 7) - 1]}</td><td>${esc(t.keterangan)}</td><td class="r">${d ? rp(j) : ''}</td><td class="r">${d ? '' : rp(j)}</td><td class="r">${ac(s)}</td></tr>` }).join('')}</table>` }).join('');
-    const rin = (kel, per) => { const d = ak.filter(a => a.kelompok === kel && a.posting && sal(a, per)); return d.length ? `<table>${d.map(a => r1(nm(a.kode), sg(a, per), 0)).join('')}</table>` : '<p class="muted">Tidak ada saldo.</p>' };
-    const kepala = j => `<h3>${j}</h3><p class="muted">${esc(p.nama_usaha || 'Usaha')} · `;
-    const T = {
-      laba: `${kepala('Laporan Laba Rugi')}bulan ${bl(bulan)} dan kumulatif Januari sampai ${mn} ${y}</p><table><tr><th></th><th class="r">${mn} ${y}</th><th class="r">Jan s.d. ${SHORT[+bulan.slice(5) - 1]} ${y}</th></tr>${blokLR('Pendapatan usaha', 'pendapatan', 'pen')}${blokLR('Beban pokok penjualan', 'beban_pokok', 'pok')}${lr2('Laba kotor', 'kotor')}${blokLR('Beban usaha', 'beban_usaha', 'us')}${lr2('Laba usaha', 'usaha')}${blokLR('Pendapatan lain-lain', 'pendapatan_lain', 'pl')}${blokLR('Beban keuangan', 'beban_keuangan', 'ke')}${blokLR('Beban lain-lain', 'beban_lain', 'lb')}${lr2('Laba sebelum pajak', 'sbp')}${blokLR('Pajak penghasilan final', 'pajak', 'px')}${lr2('Laba (rugi) bersih', 'bersih')}</table>`,
-      posisi: `${kepala('Laporan Posisi Keuangan')}per ${akhir} ${Math.round(aset) === Math.round(liab + ekuitas) ? '<span class="tag">Seimbang</span>' : '<span class="tag out">Tidak seimbang</span>'}</p><table>${r1('ASET', '', 1)}${bk('Aset lancar', 'aset_lancar')}${bk('Aset tetap', 'aset_tetap')}${r1('Total aset', aset, 1)}${r1('LIABILITAS', '', 1)}${bk('Liabilitas jangka pendek', 'liab_pendek')}${bk('Liabilitas jangka panjang', 'liab_panjang')}${r1('Total liabilitas', liab, 1)}${r1('EKUITAS', '', 1)}${ak.filter(a => a.pos === 'ekuitas' && sal(a, 'sd')).map(a => r1(a.nama, sg(a, 'sd'), 0, 1)).join('')}${r1('Saldo laba tahun-tahun sebelumnya', labaLalu, 0, 1)}${r1('Laba (rugi) tahun berjalan', labaThn, 0, 1)}${r1('Total ekuitas', ekuitas, 1)}${r1('Total liabilitas dan ekuitas', liab + ekuitas, 1)}</table>`,
-      calk: `${kepala('Catatan atas Laporan Keuangan')}per ${akhir}</p>
-        <h4>1. Gambaran umum</h4><p>${esc(p.nama_usaha || 'Usaha ini')} adalah usaha ${esc(p.jenis_usaha || '(jenis usaha belum diisi di menu Profil)')}${p.alamat ? ', beralamat di ' + esc(p.alamat) : ''}.</p>
-        <h4>2. Pernyataan kepatuhan</h4><p>Laporan keuangan disusun berdasarkan Standar Akuntansi Keuangan untuk Entitas Mikro, Kecil, dan Menengah (SAK EMKM). Laporan keuangan terdiri atas laporan posisi keuangan, laporan laba rugi, dan catatan atas laporan keuangan ini.</p>
-        <h4>3. Ikhtisar kebijakan akuntansi</h4><ul><li>Laporan disusun dengan dasar akrual, menggunakan biaya historis dan mata uang Rupiah.</li><li>Kas dan setara kas terdiri atas kas dan saldo rekening bank usaha.</li><li>Piutang usaha dicatat sebesar jumlah tagihan kepada pelanggan.</li><li>Persediaan dicatat sebesar biaya perolehan. Pembelian barang atau bahan dicatat pada beban pokok penjualan dan persediaan akhir disesuaikan melalui jurnal manual.</li><li>Aset tetap dicatat sebesar biaya perolehan dikurangi akumulasi penyusutan.</li><li>Pendapatan diakui saat barang diserahkan atau jasa diberikan. Penjualan kredit dicatat sebagai piutang.</li><li>Pajak penghasilan final dicatat sebagai beban pajak penghasilan.</li></ul>
-        <h4>4. Rincian pos laporan</h4><b>Aset</b>${rin('Aset', 'sd')}<b>Liabilitas</b>${rin('Liabilitas', 'sd')}<b>Ekuitas</b>${rin('Ekuitas', 'sd')}<b>Pendapatan (Januari s.d. ${mn} ${y})</b>${rin('Pendapatan', 'thn')}<b>Beban (Januari s.d. ${mn} ${y})</b>${rin('Beban', 'thn')}
-        <p class="muted"><small>Catatan ini dibuat otomatis sebagai templat. Sesuaikan dengan kondisi usaha sebelum dipakai untuk pengajuan kredit atau pelaporan resmi.</small></p>`,
-      kas: `${kepala('Laporan Arus Kas')}bulan ${bl(bulan)}. Laporan tambahan, SAK EMKM tidak mewajibkan laporan arus kas.</p><table>${Object.entries(G).map(([g, m]) => { const e = Object.entries(m); return r1(g, '', 1) + e.map(([n, v]) => r1(n, v, 0, 1)).join('') + r1('Kas bersih dari ' + g.toLowerCase(), e.reduce((x, [, v]) => x + v, 0), 1) }).join('')}${r1('Kenaikan (penurunan) kas bersih', net, 1)}${r1('Saldo kas awal bulan', kasNet('awal'))}${r1('Saldo kas akhir bulan', kasNet('sd'), 1)}</table>`,
-      saldo: `${kepala('Neraca Saldo')}per ${akhir}. Akun pendapatan dan beban masih berisi saldo kumulatif sejak pencatatan pertama.</p><table><tr><th>Kode</th><th>Nama akun</th><th class="r">Debit</th><th class="r">Kredit</th></tr>${NS.map(x => `<tr><td>${x.a.kode}</td><td>${esc(x.a.nama)}</td><td class="r">${x.d ? rp(x.d) : ''}</td><td class="r">${x.k ? rp(x.k) : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Belum ada transaksi.</td></tr>'}<tr><td colspan="2"><b>Jumlah</b></td><td class="r"><b>${rp(ND)}</b></td><td class="r"><b>${rp(NK)}</b></td></tr></table>`,
-      besar: `${kepala('Buku Besar')}bulan ${bl(bulan)}</p>${bb || '<p class="muted">Belum ada transaksi.</p>'}`,
-    };
-    const lb = L.bln;
-    return `<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h1>Laporan Keuangan</h1><p class="muted">Periode ${bl(bulan)}, disusun mengikuti SAK EMKM dari jurnal umum.</p></div><div class="noprint">${monthSel()} <button class="btn out" data-act="print">Unduh PDF</button></div></div><div id="msg"></div>
-    <p class="noprint">${[['laba', 'Laba Rugi'], ['posisi', 'Posisi Keuangan'], ['calk', 'Catatan (CALK)'], ['kas', 'Arus Kas'], ['saldo', 'Neraca Saldo'], ['besar', 'Buku Besar']].map(([k, t]) => `<button class="btn ${tab === k ? '' : 'out'}" data-act="tab" data-t="${k}">${t}</button>`).join(' ')}</p>
-    <div class="card">${T[tab] || T.laba}</div><div class="grid3 noprint"><div class="card"><p class="muted">Pendapatan bulan ini</p><div class="val">${rp(lb.pen + lb.pl)}</div></div><div class="card"><p class="muted">Beban bulan ini</p><div class="val">${rp(lb.pok + lb.us + lb.ke + lb.lb + lb.px)}</div></div><div class="card"><p class="muted">Laba (rugi) bersih bulan ini</p><div class="val">${rp(lb.bersih)}</div></div></div>
+    const trx = await api('/transactions?bulan=' + bulan), h = hitung(trx), B = Object.entries(h.beban);
+    const row = (a, v, b) => `<tr><td>${b ? '<b>' + a + '</b>' : a}</td><td class="r">${b ? '<b>' + v + '</b>' : v}</td></tr>`;
+    const T = { laba: `<h3>Laporan laba rugi</h3><table>${row('Pendapatan', rp(h.masuk))}${B.map(([a, v]) => row(a, `(${rp(v)})`)).join('')}${row('Total beban', `(${rp(h.keluar)})`, 1)}${row('Laba bersih', rp(h.laba), 1)}</table>`,
+      posisi: `<h3>Laporan posisi keuangan</h3><table>${row('Kas', rp(h.laba))}${row('Total aset', rp(h.laba), 1)}${row('Laba ditahan', rp(h.laba))}${row('Total ekuitas', rp(h.laba), 1)}</table><p class="muted">Contoh ini belum memuat modal awal dan utang.</p>`,
+      kas: `<h3>Laporan arus kas</h3><table>${row('Kas masuk', rp(h.masuk))}${row('Kas keluar', `(${rp(h.keluar)})`)}${row('Kenaikan kas bersih', rp(h.laba), 1)}</table>` };
+    return `<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h1>Laporan Keuangan</h1><p class="muted">Periode ${bl(bulan)}, dihasilkan dari jurnal umum.</p></div><div class="noprint">${monthSel()} <button class="btn out" data-act="print">Unduh PDF</button></div></div><div id="msg"></div>
+    <p class="noprint">${[['laba', 'Laba Rugi'], ['posisi', 'Posisi Keuangan'], ['kas', 'Arus Kas']].map(([k, t]) => `<button class="btn ${tab === k ? '' : 'out'}" data-act="tab" data-t="${k}">${t}</button>`).join(' ')}</p>
+    <div class="card">${T[tab]}</div><div class="grid3"><div class="card"><p class="muted">Kas masuk</p><div class="val">${rp(h.masuk)}</div></div><div class="card"><p class="muted">Kas keluar</p><div class="val">${rp(h.keluar)}</div></div><div class="card"><p class="muted">Kenaikan kas bersih</p><div class="val">${rp(h.laba)}</div></div></div>
     <div class="ok noprint"><div><b>Penilaian ESG</b><br>Isi penilaian mandiri ESG untuk ${bl(bulan)}. Nilai terbit setelah dinilai admin.</div><button class="btn" data-act="go" data-p="penilaian">Isi penilaian ESG</button></div>`;
   },
 
-  akun: async () => {
-    const ak = await coa();
-    return `<h1>Daftar Akun</h1><p class="muted">Daftar akun (chart of accounts) disusun mengikuti struktur laporan SAK EMKM: laporan posisi keuangan, laporan laba rugi, dan catatan atas laporan keuangan. Akun dipakai otomatis pada setiap jenis transaksi.</p>
-    ${['Aset', 'Liabilitas', 'Ekuitas', 'Pendapatan', 'Beban'].map(g => `<div class="card"><h3>${g}</h3><table><tr><th>Kode</th><th>Nama akun</th><th>Pos laporan</th><th>Saldo normal</th><th>Keterangan</th></tr>${ak.filter(a => a.kelompok === g).map(a => `<tr><td><b>${esc(a.kode)}</b></td><td>${esc(a.nama)}${a.posting ? '' : ' <span class="tag">otomatis</span>'}</td><td>${esc(POS[a.pos] || a.pos)}</td><td>${a.normal === 'D' ? 'Debit' : 'Kredit'}</td><td class="muted">${esc(a.keterangan)}</td></tr>`).join('')}</table></div>`).join('')}`;
+  pajak: async () => {
+    const th = +PJ.tahun, P = PAJAK, data = await api('/ringkasan-tahun?tahun=' + th), mm = Object.fromEntries(data.map(r => [r.bulan, r]));
+    const per = x => (x * 100).toFixed(2).replace('.', ',') + '%', opt = (v, t) => `<option value="${v}" ${PJ.bentuk === v ? 'selected' : ''}>${t}</option>`;
+    const tarifBadan = () => P.badan * (1 - P.diskon);
+    const badan = PJ.bentuk === 'badan', td = x => `<td class="r">${rp(x)}</td>`;
+    let co = 0, cl = 0, prev = 0, body = '', total = 0;
+    for (let b = 1; b <= 12; b++) {
+      const r = mm[b] || { masuk: 0, keluar: 0 }, o = +r.masuk, k = +r.keluar; co += o; cl += o - k;
+      if (badan) { total = Math.round(Math.floor(Math.max(cl, 0) / 1000) * 1000 * tarifBadan(co)); body += `<tr><td>${BLN[b - 1]}</td>${td(o)}${td(k)}${td(o - k)}${td(cl)}<td class="r"><b>${rp(total)}</b></td></tr>` }
+      else { const dpp = Math.max(co - (PJ.bentuk === 'op' ? P.op500 : 0), 0), pk = Math.round(dpp * P.final); body += `<tr><td>${BLN[b - 1]}</td>${td(o)}${td(co)}${td(dpp)}<td class="r"><b>${rp(pk - prev)}</b></td></tr>`; prev = pk; total = pk }
+    }
+    const luar = co > P.batasFinal;
+    const yr = [new Date().getFullYear(), new Date().getFullYear() - 1, new Date().getFullYear() - 2];
+    return `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><div><h1>Perhitungan Pajak UMKM</h1><p class="muted">Estimasi pajak dari data transaksi Anda tahun ${th}. Khusus UMKM kecil dengan omzet sampai Rp4,8 miliar setahun.</p></div>
+      <div class="noprint"><select data-act="pjset" name="tahun" style="width:auto">${yr.map(y => `<option ${y === th ? 'selected' : ''}>${y}</option>`).join('')}</select> <button class="btn out" data-act="print">Unduh PDF</button></div></div>
+    <div class="card noprint"><label>Bentuk usaha / wajib pajak</label><select data-act="pjset" name="bentuk">${opt('badan', 'PT, CV, atau Firma (PPh Badan atas laba)')}${opt('op', 'Orang pribadi (PPh final 0,5% dari omzet)')}${opt('ptp', 'PT Perorangan atau koperasi (PPh final 0,5% dari omzet)')}</select></div>
+    <div class="grid4"><div class="card"><p class="muted">Peredaran bruto (omzet)</p><div class="val">${rp(co)}</div></div><div class="card"><p class="muted">Laba (pemasukan − pengeluaran)</p><div class="val">${rp(cl)}</div></div><div class="card"><p class="muted">Tarif ${badan ? 'efektif' : 'final'}</p><div class="val">${luar ? '-' : per(badan ? tarifBadan() : P.final)}</div></div><div class="card"><p class="muted">Estimasi pajak setahun</p><div class="val">${luar ? '-' : rp(total)}</div></div></div>
+    ${luar ? '<div class="alert">Omzet tahun ini melebihi Rp4,8 miliar. Halaman ini khusus UMKM kecil (omzet sampai Rp4,8 miliar setahun), jadi pajak tidak dihitung. Gunakan perhitungan resmi atau konsultan pajak.</div>' : ''}
+    ${luar ? '' : `<div class="card"><table><tr>${badan ? '<th>Bulan</th><th class="r">Omzet</th><th class="r">Beban</th><th class="r">Laba</th><th class="r">Laba kumulatif</th><th class="r">PPh Badan kumulatif</th>' : '<th>Bulan</th><th class="r">Omzet</th><th class="r">Omzet kumulatif</th><th class="r">Omzet kena pajak (kumulatif)</th><th class="r">PPh final bulan ini</th>'}</tr>${body}</table></div>`}
+    <div class="card"><h3>Dasar perhitungan</h3><ul class="muted">${badan ? `<li>PPh Badan = penghasilan kena pajak × tarif. Laba dari laporan keuangan dipakai sebagai penghasilan kena pajak (koreksi fiskal diabaikan), dibulatkan ke bawah ribuan.</li><li>Tarif umum 22%. Badan dengan omzet sampai Rp4,8 miliar mendapat potongan 50% (Pasal 31E), sehingga tarif efektifnya 11% atas seluruh laba.</li>`
+      : `<li>PPh final = 0,5% × omzet kena pajak. Dihitung dari omzet, bukan dari laba, dan hanya untuk omzet sampai Rp4,8 miliar setahun.</li>${PJ.bentuk === 'op' ? '<li>Omzet orang pribadi sampai Rp500 juta setahun tidak dikenai pajak, jadi pajak baru muncul setelah omzet kumulatif melewatinya.</li>' : '<li>PT Perorangan dan koperasi tidak mendapat pembebasan Rp500 juta, jadi seluruh omzet dikenai 0,5%.</li>'}`}
+      <li>PT biasa, CV, dan Firma tidak lagi memakai PPh final 0,5% sejak PP 20/2026 (22 April 2026), kecuali yang masih dalam masa transisi.</li></ul>
+      <p class="muted"><small>Hanya estimasi. Pajak sebenarnya dihitung setahun penuh lewat SPT Tahunan, dan aturan bisa berubah. Konsultasikan dengan konsultan pajak untuk keperluan resmi.</small></p></div>`;
   },
 
   penilaian: async () => {
@@ -238,10 +185,10 @@ const V = {
   },
 
   edukasi: async () => {
-    const art = await api('/articles'), vids = [['Tutorial penggunaan web', 'Pengenalan fitur untuk pengguna baru', ''], ['Panduan pencatatan laporan keuangan', 'Mencatat pemasukan dan pengeluaran usaha', 'MuthkNHjt_A'], ['Kewajiban perpajakan UMKM', 'Memahami pajak yang perlu dipenuhi', 'IYDND_TWXsg']];
+    const art = await api('/articles'), vids = [['Tutorial penggunaan web', 'Pengenalan fitur untuk pengguna baru'], ['Panduan pencatatan laporan keuangan', 'Mencatat pemasukan dan pengeluaran usaha'], ['Kewajiban perpajakan UMKM', 'Memahami pajak yang perlu dipenuhi']];
     return `<h1>Pusat Edukasi dan Informasi UMKM</h1><p class="muted">Belajar menggunakan web, mencatat keuangan, memahami pajak, dan ikuti kabar terbaru.</p>
     <p><button class="btn ${etab === 'edukasi' ? '' : 'out'}" data-act="etab" data-t="edukasi">Edukasi</button> <button class="btn ${etab === 'info' ? '' : 'out'}" data-act="etab" data-t="info">Informasi</button></p>
-    ${etab === 'edukasi' ? `<div class="ok card"><div><b>Selamat datang di ESG UMKM</b><br>Mulai dengan video tutorial penggunaan web.</div><button class="btn" data-act="video">Tonton tutorial</button></div><div class="grid3">${vids.map(v => `<div class="card"><div class="video" data-act="video" data-v="${v[2]}" style="cursor:pointer">▶</div><h3>${v[0]}</h3><p class="muted">${v[1]}</p></div>`).join('')}</div>`
+    ${etab === 'edukasi' ? `<div class="ok card"><div><b>Selamat datang di ESG UMKM</b><br>Mulai dengan video tutorial penggunaan web.</div><button class="btn" data-act="video">Tonton tutorial</button></div><div class="grid3">${vids.map(v => `<div class="card"><div class="video" data-act="video" style="cursor:pointer">▶</div><h3>${v[0]}</h3><p class="muted">${v[1]}</p></div>`).join('')}</div>`
       : `<div class="card"><h3>Informasi</h3><p class="muted">Berita dan peraturan yang diperbarui secara berkala</p>${art.map(a => `<div style="border-bottom:1px solid #ccc;padding:8px 0">${news([a])}${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">Baca</a>` : ''}</div>`).join('')}</div>`}`;
   },
 
@@ -281,22 +228,20 @@ const ACT = {
   hapusfoto: async () => { try { await api('/profile', 'PUT', { logo: null }); render() } catch (e) { note(e.message, 1) } },
   lihatv: a => showVoucher(VC[+a.dataset.i]),
   salin: async a => { try { await navigator.clipboard.writeText(a.dataset.k); a.textContent = 'Kode tersalin ✓' } catch { a.textContent = a.dataset.k } },
-  go: a => { page = a.dataset.p; render() }, logout, tab: a => { tab = a.dataset.t; render() }, etab: a => { etab = a.dataset.t; render() },
-  print: () => print(), lupa: () => note('Fitur atur ulang kata sandi belum tersedia.', 1),
-  video: a => { const m = $('#modal'), url = a.dataset.v ? 'https://www.youtube.com/embed/' + a.dataset.v : VIDEO_TUTORIAL; m.hidden = false; m.innerHTML = `<div>${url ? `<iframe src="${esc(url)}" style="width:100%;height:340px;border:0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>` : '<div class="video">▶</div><p class="muted">Video belum tersedia.</p>'}<br><button class="btn" data-act="tutup">Tutup</button></div>` },
-  tutup: () => { const m = $('#modal'); m.hidden = true; m.innerHTML = '' },
+  go: a => { RESET = null; page = a.dataset.p; render() }, logout, tab: a => { tab = a.dataset.t; render() }, etab: a => { etab = a.dataset.t; render() },
+  print: () => print(), lupa: () => { const m = $('#modal'); m.hidden = false; m.innerHTML = `<div role="dialog" aria-label="Lupa kata sandi"><h2>Lupa kata sandi</h2><p class="muted">Masukkan email akun Anda. Kami kirim tautan untuk membuat kata sandi baru.</p><form data-form="lupa"><label>Email</label><input type="email" name="email" placeholder="nama@email.com" required><br><br><button class="btn">Kirim tautan</button> <button type="button" class="btn out" data-act="tutup">Batal</button></form></div>` },
+  video: () => { const m = $('#modal'); m.hidden = false; m.innerHTML = `<div>${VIDEO_TUTORIAL ? `<iframe src="${esc(VIDEO_TUTORIAL)}" style="width:100%;height:340px;border:0" allowfullscreen></iframe>` : '<div class="video">▶</div><p class="muted">Video tutorial belum diisi. Isi VIDEO_TUTORIAL di js/app.js.</p>'}<br><button class="btn" data-act="tutup">Tutup</button></div>` },
+  tutup: () => { $('#modal').hidden = true },
   del: async a => { await api('/transactions?id=' + a.dataset.id, 'DELETE'); render() },
-  csv: async () => { await coa(); const rows = jurnal(await api('/transactions?bulan=' + bulan)), q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
-    const csv = '\ufeffTanggal,Kode Akun,Nama Akun,Keterangan,Debit,Kredit\n' + rows.map(r => [r.tg, r.a, an(r.a), r.k, r.db, r.kr].map(q).join(',')).join('\n');
+  csv: async () => { const rows = jurnal(await api('/transactions?bulan=' + bulan)), q = s => `"${String(s ?? '').replace(/"/g, '""')}"`;
+    const csv = '\ufeffTanggal,Akun,Keterangan,Debit,Kredit\n' + rows.map(r => [r.d, r.a, r.k, r.db, r.kr].map(q).join(',')).join('\n');
     Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `jurnal-${bulan}.csv` }).click() },
 };
-document.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (a && a.tagName !== 'SELECT') { e.preventDefault(); ACT[a.dataset.act]?.(a) } });
+document.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (a && !['SELECT', 'INPUT'].includes(a.tagName)) { e.preventDefault(); ACT[a.dataset.act]?.(a) } });
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.dataset.act === 'bln') { bulan = bulan.slice(0, 4) + '-' + t.value; render() }
-  else if (t.dataset.act === 'thn') { bulan = t.value + '-' + bulan.slice(5, 7); render() }
-  else if (t.dataset.act === 'bulan') { bulan = t.value; render() }
-  else if (t.name === 'tipe') $('#akunBox').innerHTML = akunBox(t.value, COA);
+  if (t.dataset.act === 'bulan') { bulan = t.value; render() }
+  else if (t.dataset.act === 'pjset') { PJ[t.name] = t.value; render() }
   else if (t.name === 'nama_bank') $('#bankLain').hidden = t.value !== '__lain';
   else if (t.id === 'logoFile' && t.files[0]) { try { await api('/profile', 'PUT', { logo: await resizeImg(t.files[0]) }); render() } catch (err) { note(err.message, 1) } }
 });
@@ -310,6 +255,12 @@ document.addEventListener('submit', async e => {
       tok = t; ADMIN = null; localStorage.setItem('tok', t); page = 'dashboard'; render();
     } else if (f === 'trx') { await api('/transactions', 'POST', d); render() }
     else if (f === 'redeem') { const r = await api('/redeem', 'POST', { poin: d.poin, tipe }); await render(); if (tipe === 'voucher' && r?.[0]) showVoucher(r[0]); else note('Permintaan pencairan uang berhasil dicatat.') }
+    else if (f === 'lupa') { await api('/lupa', 'POST', { email: d.email, redirect: location.origin }); $('#modal').hidden = true; note('Jika email terdaftar, tautan untuk membuat kata sandi baru sudah dikirim. Periksa kotak masuk atau folder spam.') }
+    else if (f === 'reset') {
+      if (d.password !== d.ulang) return note('Kata sandi dan pengulangannya tidak sama.', 1);
+      await api('/reset-sandi', 'POST', { token: RESET, password: d.password });
+      RESET = null; tok = null; ADMIN = null; localStorage.removeItem('tok'); page = 'auth'; await render(); note('Kata sandi berhasil diubah. Silakan masuk dengan kata sandi baru.');
+    }
     else if (f === 'swa') {
       const x = { bulan, kode: e.target.dataset.k, swa: d.swa, keterangan: d.keterangan };
       if (d.berkas && d.berkas.size) { x.bukti_data = await bukti(d.berkas); x.bukti_nama = d.berkas.name }
@@ -324,4 +275,7 @@ document.addEventListener('submit', async e => {
     }
   } catch (err) { note(err.message, 1) }
 });
-render();
+{ const H = new URLSearchParams(location.hash.slice(1));
+  if (H.get('type') === 'recovery' && H.get('access_token')) { RESET = H.get('access_token'); history.replaceState(null, '', location.pathname) }
+  else if (H.get('error_description')) { HASHERR = 'Tautan tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru lewat "Lupa kata sandi".'; page = 'auth'; history.replaceState(null, '', location.pathname) } }
+render().then(() => HASHERR && note(HASHERR, 1));
