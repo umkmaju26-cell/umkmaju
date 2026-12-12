@@ -323,7 +323,14 @@ const bukti = file => new Promise((ok, no) => {
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', .75)) };
   img.onerror = () => no(new Error('Gambar tidak dapat dibaca (gunakan JPG/PNG/WebP)')); img.src = u;
 });
+// tombol lihat/sembunyikan pada semua kolom kata sandi (termasuk yang dibuat belakangan)
+const sandiMata = () => document.querySelectorAll('input[type=password]:not([data-mata])').forEach(i => {
+  i.dataset.mata = 1; const w = document.createElement('div'); w.className = 'pw'; i.parentNode.insertBefore(w, i); w.appendChild(i);
+  w.insertAdjacentHTML('beforeend', '<button type="button" class="pwbtn" data-act="lihatsandi" aria-label="Tampilkan kata sandi" aria-pressed="false">Lihat</button>');
+});
+new MutationObserver(sandiMata).observe(document.body, { childList: true, subtree: true }); sandiMata();
 const ACT = {
+  lihatsandi: a => { const i = a.parentNode.querySelector('input'), s = i.type === 'password'; i.type = s ? 'text' : 'password'; a.textContent = s ? 'Sembunyikan' : 'Lihat'; a.setAttribute('aria-pressed', s); a.setAttribute('aria-label', s ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi') },
   setor: a => {
     const masa = a.dataset.masa, j = +a.dataset.j, m = $('#modal'); m.hidden = false;
     m.innerHTML = `<div role="dialog" aria-label="Catat setoran pajak" style="width:min(420px,92vw)"><form data-form="setor" data-masa="${esc(masa)}" data-j="${j}">
