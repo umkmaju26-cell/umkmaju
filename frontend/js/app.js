@@ -262,8 +262,9 @@ const V = {
     const [ind, rows] = await Promise.all([api('/indikator'), api('/penilaian?bulan=' + bulan + '&user=' + AU)]);
     const m = Object.fromEntries(rows.map(r => [r.kode, r])), dn = rows.filter(r => r.nilai != null), tot = dn.reduce((x, r) => x + r.nilai, 0), max = ind.length * 5;
     return head + `<p><button class="btn out" data-act="kembali">← Kembali</button></p><div class="card"><h2>${esc(AUN)}</h2><p>Dinilai ${dn.length}/${ind.length} indikator · total <b>${tot}/${max}</b>${dn.length === ind.length ? ` · <b>Nilai ESG ${Math.round(tot * 100 / max)}/100</b>` : ''}</p></div>
-    ${ind.map(i => { const r = m[i.kode]; return `<form class="card" data-form="nilai" data-id="${r?.id || ''}"><h3>${i.kode} · ${esc(i.nama)} <span class="tag">${i.aspek}</span></h3>${!r ? '<p class="muted">Belum diisi pelaku usaha.</p>' : `<p>Penilaian mandiri: <b>${esc(r.swa)}</b> · ${esc(r.keterangan)}</p>${r.bukti_nama ? `<p>Bukti: <a href="#" data-act="lihatb" data-id="${r.id}">${esc(r.bukti_nama)}</a></p>` : ''}
-      <div class="two"><div><label>Nilai (0-5)</label><select name="nilai"><option value="">Belum dinilai</option>${[5, 4, 3, 2, 1, 0].map(n => `<option ${r.nilai === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div><div><label>Catatan</label><input name="catatan" value="${esc(r.catatan_admin)}" placeholder="Opsional"></div></div><br><button class="btn">Simpan nilai</button>`}</form>`; }).join('')}`;
+    <form data-form="nilaiSemua">${ind.map(i => { const r = m[i.kode]; return `<div class="card"><h3>${i.kode} · ${esc(i.nama)} <span class="tag">${i.aspek}</span></h3>${!r ? '<p class="muted">Belum diisi pelaku usaha.</p>' : `<p>Penilaian mandiri: <b>${esc(r.swa)}</b> · ${esc(r.keterangan)}</p>${r.bukti_nama ? `<p>Bukti: <a href="#" data-act="lihatb" data-id="${r.id}">${esc(r.bukti_nama)}</a></p>` : ''}
+      <div class="two"><div><label>Nilai (0-5)</label><select data-nid="${r.id}" data-f="nilai" data-o="${r.nilai ?? ''}"><option value="">Belum dinilai</option>${[5, 4, 3, 2, 1, 0].map(n => `<option ${r.nilai === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div><div><label>Catatan</label><input data-nid="${r.id}" data-f="catatan" data-o="${esc(r.catatan_admin ?? '')}" value="${esc(r.catatan_admin)}" placeholder="Opsional"></div></div>`}</div>`; }).join('')}
+    <div style="position:sticky;bottom:0;padding:12px 0;background:#fff;border-top:1px solid #ddd;text-align:right;z-index:5"><button class="btn">Simpan semua nilai</button></div></form>`;
   },
 
   grafik: async () => {
@@ -400,7 +401,17 @@ document.addEventListener('submit', async e => {
       await api('/penilaian', 'POST', x); await render(); note('Penilaian terkirim, menunggu dinilai admin.');
     }
     else if (f === 'pajak') { await api('/pajak', 'PUT', d); await render(); note('Pengaturan pajak tersimpan.') }
-    else if (f === 'nilai') { await api('/admin-nilai', 'POST', { id: e.target.dataset.id, nilai: d.nilai, catatan: d.catatan }); await render(); note('Nilai tersimpan.') }
+    else if (f === 'nilaiSemua') {
+      const btn = e.submitter; if (btn) btn.disabled = true;   // cegah klik ganda
+      const G = {}; e.target.querySelectorAll('[data-nid]').forEach(el => { (G[el.dataset.nid] ||= { changed: false })[el.dataset.f] = el.value; if (el.value !== el.dataset.o) G[el.dataset.nid].changed = true });
+      const ids = Object.keys(G).filter(id => G[id].changed);
+      if (!ids.length) { if (btn) btn.disabled = false; return note('Belum ada perubahan nilai untuk disimpan.') }
+      const hasil = await Promise.allSettled(ids.map(id => api('/admin-nilai', 'POST', { id, nilai: G[id].nilai, catatan: G[id].catatan })));
+      const gagal = hasil.filter(h => h.status === 'rejected');
+      await render();
+      if (gagal.length) note(`${ids.length - gagal.length} nilai tersimpan, ${gagal.length} gagal: ${gagal[0].reason?.message || 'terjadi kesalahan'}. Silakan coba simpan lagi.`, 1);
+      else note(`${ids.length} nilai indikator berhasil disimpan.`);
+    }
     else if (f === 'profil') {
       if (d.nama_bank === '__lain') d.nama_bank = (d.bank_lain || '').trim();
       delete d.bank_lain;
